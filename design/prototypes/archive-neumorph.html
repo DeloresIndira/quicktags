@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>快速标签归档 · 新拟态样张</title>
+<style>
+  :root{
+    --bg:#e8ebf0;
+    --sh-dark:rgba(163,177,198,.62);
+    --sh-light:rgba(255,255,255,.95);
+    --raised:9px 9px 18px var(--sh-dark),-9px -9px 18px var(--sh-light);
+    --raised-sm:5px 5px 10px var(--sh-dark),-5px -5px 10px var(--sh-light);
+    --inset:inset 6px 6px 12px var(--sh-dark),inset -6px -6px 12px var(--sh-light);
+    --inset-sm:inset 3px 3px 7px var(--sh-dark),inset -3px -3px 7px var(--sh-light);
+    --ink:#3f4a5c;
+    --ink-2:#55617a;
+    --muted:#7e8aa0;
+    --accent:#4f6488;
+  }
+
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;overflow:hidden;display:grid;grid-template-rows:66px 1fr;
+    font-family:"PingFang SC","Hiragino Sans GB","Helvetica Neue",sans-serif;
+    color:var(--ink);background:var(--bg);
+  }
+  button{font:inherit;color:inherit}
+  button:focus-visible{outline:2px solid #8fa3c4;outline-offset:3px}
+
+  /* ---------- 顶栏 ---------- */
+  .topbar{
+    display:flex;align-items:center;gap:24px;padding:0 26px;
+    background:var(--bg);box-shadow:0 6px 14px rgba(163,177,198,.34);
+    position:relative;z-index:5;
+  }
+  .brand{display:flex;align-items:center;gap:12px;min-width:230px}
+  .brand-mark{
+    width:36px;height:36px;display:grid;place-items:center;border-radius:12px;
+    color:#6d7f9e;font-size:15px;box-shadow:var(--raised-sm);
+  }
+  .brand strong{display:block;font-size:14.5px;font-weight:600;letter-spacing:.08em;color:var(--ink)}
+  .brand small{display:block;margin-top:2px;font-size:9.5px;letter-spacing:.16em;color:var(--muted)}
+
+  .crumbs{display:flex;align-items:center;gap:7px;margin:0 auto;font-size:12px;color:var(--muted)}
+  .crumbs .sep{color:#aab4c4}
+  .crumbs button{border:0;background:none;padding:4px 3px;cursor:pointer;color:var(--ink-2)}
+  .crumbs button:hover{color:var(--accent)}
+  .crumbs .current{
+    color:var(--accent);padding:5px 12px;border-radius:10px;box-shadow:var(--inset-sm);
+  }
+
+  .status{
+    display:flex;align-items:center;gap:7px;font-size:11px;color:var(--ink-2);
+    padding:6px 13px;border-radius:20px;box-shadow:var(--raised-sm);
+  }
+  .lamp{width:6px;height:6px;border-radius:50%;background:#9fb3cf;box-shadow:0 0 0 3px rgba(159,179,207,.28)}
+
+  /* ---------- 主区 ---------- */
+  main{
+    display:grid;grid-template-columns:310px minmax(0,1fr);gap:26px;
+    padding:20px 28px 26px;min-height:0;
+  }
+
+  /* ---------- 档案柜 ---------- */
+  .cabinet{
+    display:flex;flex-direction:column;gap:10px;min-height:0;
+    padding:20px 18px 16px;border-radius:26px;box-shadow:var(--raised);
+  }
+  .cabinet-head{display:flex;align-items:center;justify-content:space-between;padding:0 6px 6px}
+  .cabinet-head span:first-child{font-size:11px;letter-spacing:.24em;color:var(--ink-2);font-weight:600}
+  .cabinet-head span:last-child{font-size:10px;letter-spacing:.04em;color:var(--muted)}
+
+  .drawer{
+    position:relative;flex:1 1 0;min-height:0;border:0;cursor:pointer;
+    display:flex;align-items:center;text-align:left;padding:0 16px 0 46px;border-radius:18px;
+    background:var(--bg);box-shadow:var(--raised-sm);
+    transition:box-shadow .2s ease,color .2s ease;
+  }
+  .drawer:hover{box-shadow:7px 7px 14px var(--sh-dark),-7px -7px 14px var(--sh-light)}
+  .drawer.is-open{
+    box-shadow:inset 9px 9px 18px rgba(163,177,198,.78),inset -9px -9px 18px rgba(255,255,255,.95);
+    color:var(--accent);
+  }
+  .drawer-no{
+    position:absolute;left:18px;top:50%;transform:translateY(-50%);
+    font-family:"SFMono-Regular",Menlo,monospace;font-size:10px;color:#a3aec2;
+  }
+  .drawer.is-open .drawer-no{color:#93a3be}
+  .plate{display:inline-flex;align-items:center;gap:10px}
+  .plate .name{font-size:14px;letter-spacing:.08em;font-weight:500}
+  .plate .count{
+    font-size:9.5px;color:var(--muted);padding:2px 8px;border-radius:20px;box-shadow:var(--inset-sm);
+  }
+  .drawer.is-open .plate .count{color:var(--accent)}
+  .pull{
+    position:absolute;right:20px;top:50%;transform:translateY(-50%);
+    width:46px;height:6px;border-radius:6px;box-shadow:var(--inset-sm);
+    background:var(--bg);
+  }
+  .drawer--pending{flex:0 0 70px}
+  .drawer--pending .pull{width:32px}
+  .cabinet-hint{margin:6px 0 0;padding-left:6px;font-size:10px;color:var(--muted);letter-spacing:.02em}
+
+  /* ---------- 工作台 ---------- */
+  .desk{
+    min-height:0;display:flex;flex-direction:column;gap:12px;
+    padding:16px 20px 20px;border-radius:26px;box-shadow:var(--raised);
+  }
+  .desk-head{display:flex;align-items:center;justify-content:space-between;height:32px;flex:0 0 auto}
+  .desk-label{display:flex;align-items:center;gap:8px;font-size:10.5px;letter-spacing:.2em;color:var(--muted)}
+  .desk-dot{width:6px;height:6px;border-radius:50%;box-shadow:var(--inset-sm)}
+  .stage-switch{display:flex;gap:8px}
+  .stage-switch button{
+    border:0;cursor:pointer;padding:6px 13px;border-radius:12px;background:var(--bg);
+    font-size:11px;letter-spacing:.02em;color:var(--muted);box-shadow:var(--raised-sm);
+    transition:box-shadow .2s,color .2s;
+  }
+  body[data-stage="drawer"] .stage-switch [data-goto="drawer"],
+  body[data-stage="folder"] .stage-switch [data-goto="folder"],
+  body[data-stage="paper"] .stage-switch [data-goto="paper"]{
+    box-shadow:var(--inset-sm);color:var(--accent);
+  }
+
+  .scenes{position:relative;flex:1 1 auto;min-height:0}
+  .scene{
+    position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;min-height:0;
+    opacity:0;visibility:hidden;transform:translateY(6px);
+    transition:opacity .25s ease,transform .28s ease,visibility .25s;
+  }
+  body[data-stage="drawer"] .scene--drawer,
+  body[data-stage="folder"] .scene--folder,
+  body[data-stage="paper"] .scene--paper{opacity:1;visibility:visible;transform:none}
+
+  /* ---------- 抽屉 ---------- */
+  .tray{
+    flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:10px;
+    border-radius:22px;box-shadow:var(--inset);
+  }
+  .tray-bar{display:flex;justify-content:space-between;align-items:center;height:30px;padding:0 12px;font-size:10.5px;color:var(--muted)}
+  .tray-inner{
+    position:relative;flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;gap:26px;
+    padding:26px 26px 42px;border-radius:16px;box-shadow:var(--inset-sm);
+  }
+  .tray-note{position:absolute;left:26px;bottom:14px;font-size:10px;color:#98a3b6}
+
+  /* 文件夹 */
+  .folder{
+    position:relative;flex:0 0 256px;height:min(340px,100%);border:0;background:none;padding:0;
+    cursor:pointer;text-align:left;transition:transform .2s ease;
+  }
+  .folder:hover{transform:translateY(-4px)}
+  .folder-tab{
+    position:relative;z-index:2;display:inline-block;margin-left:16px;padding:6px 14px 8px;
+    font-size:12px;letter-spacing:.06em;color:var(--ink-2);
+    border-radius:14px 14px 0 0;background:var(--bg);
+    box-shadow:4px -4px 8px rgba(255,255,255,.9),-3px -3px 7px rgba(163,177,198,.28);
+  }
+  .folder-face{
+    position:relative;display:flex;flex-direction:column;margin-top:-2px;
+    height:calc(100% - 26px);padding:20px;border-radius:0 20px 20px 20px;
+    background:var(--bg);box-shadow:var(--raised);
+  }
+  .folder-label{display:flex;flex-direction:column;gap:4px;padding-left:2px}
+  .folder-title{font-size:15px;font-weight:600;letter-spacing:.04em;color:var(--ink)}
+  .folder-sub{font-size:10px;color:var(--muted);line-height:1.7}
+  .folder-stack{
+    position:absolute;left:18px;right:18px;bottom:16px;height:44px;border-radius:10px;
+    box-shadow:var(--inset-sm);
+  }
+  .folder-stack::before,.folder-stack::after{
+    content:"";position:absolute;left:9px;right:9px;height:24px;border-radius:6px;
+    background:var(--bg);box-shadow:2px 2px 5px rgba(163,177,198,.4),-2px -2px 5px rgba(255,255,255,.8);
+  }
+  .folder-stack::before{bottom:12px}
+  .folder-stack::after{bottom:4px}
+
+  /* 散页 */
+  .loose{position:relative;width:176px;height:min(340px,100%);flex:0 0 176px;display:flex;align-items:center;justify-content:center}
+  .loose-cap{position:absolute;top:2px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:9.5px;color:#98a3b6}
+  .sheet-sm{
+    position:relative;width:154px;height:182px;padding:20px 16px 14px;border-radius:14px;
+    display:flex;flex-direction:column;gap:8px;
+    background:var(--bg);box-shadow:var(--raised-sm);
+  }
+  .sheet-sm strong{font-size:12.5px;line-height:1.6;color:var(--ink);font-weight:600}
+  .tag1{font-size:9px;color:var(--accent);align-self:flex-start;padding:2px 8px;border-radius:20px;box-shadow:var(--inset-sm)}
+  .sheet-meta{font-size:9.5px;color:#9aa5b8;margin-top:auto}
+
+  .legend{flex:0 0 auto;margin:0;font-size:10.5px;line-height:1.6;color:var(--muted)}
+  .legend b{color:var(--ink-2);font-weight:600}
+
+  /* ---------- 打开文件夹 ---------- */
+  .path-chips{display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--muted);height:24px;flex:0 0 auto}
+  .chip{padding:4px 11px;border-radius:20px;box-shadow:var(--raised-sm);color:var(--ink-2)}
+  .chip.is-current{box-shadow:var(--inset-sm);color:var(--accent)}
+  .chip-note{margin-left:auto;color:#98a3b6}
+
+  .open-folder{
+    position:relative;flex:1 1 auto;min-height:0;border-radius:26px;box-shadow:var(--inset);
+  }
+  .of-label{position:absolute;left:28px;top:20px;font-size:11px;letter-spacing:.12em;color:var(--muted)}
+  .of-note{position:absolute;right:30px;top:21px;font-size:10px;color:#98a3b6}
+  .of-papers{position:absolute;inset:0}
+  .paper{
+    position:absolute;bottom:104px;width:292px;height:392px;border:0;padding:24px;
+    cursor:pointer;text-align:left;border-radius:18px;display:flex;flex-direction:column;gap:10px;
+    background:var(--bg);box-shadow:var(--raised);
+    transition:box-shadow .2s,transform .2s;
+  }
+  .paper:hover{box-shadow:12px 12px 22px var(--sh-dark),-12px -12px 22px var(--sh-light);z-index:6}
+  .paper .tab3{align-self:flex-start;font-size:9.5px;color:var(--accent);padding:3px 9px;border-radius:20px;box-shadow:var(--inset-sm)}
+  .paper h2{margin:4px 0 0;font-size:17px;line-height:1.5;color:var(--ink);font-weight:600;letter-spacing:.02em}
+  .paper p{margin:0;font-size:11px;line-height:1.85;color:var(--muted)}
+  .paper .p-date{margin-top:auto;font-size:9.5px;color:#9aa5b8;padding-top:10px}
+  .p1{left:54px;transform:rotate(-3deg)}
+  .p2{left:50%;margin-left:-146px;z-index:2;transform:rotate(.5deg) translateY(-12px)}
+  .p3{right:54px;transform:rotate(2.5deg)}
+
+  .of-front{
+    position:absolute;left:20px;right:20px;bottom:16px;height:76px;border-radius:18px;
+    background:var(--bg);box-shadow:var(--raised-sm);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .of-front span{font-size:10.5px;letter-spacing:.2em;color:var(--muted)}
+
+  /* ---------- 抽出纸张 ---------- */
+  .paper-scene{display:grid;grid-template-columns:300px minmax(0,1fr);gap:26px;min-height:0;height:100%}
+  .paper-left{display:flex;flex-direction:column;gap:14px;min-height:0}
+  .mini-folder{
+    position:relative;flex:1 1 auto;min-height:0;border-radius:24px;box-shadow:var(--inset);
+  }
+  .mini-paper{
+    position:absolute;width:148px;height:196px;border-radius:14px;padding:14px 12px;
+    background:var(--bg);box-shadow:var(--raised-sm);
+    font-size:9.5px;color:var(--muted);line-height:1.7;
+  }
+  .mini-paper .tab3{display:inline-block;margin-bottom:8px;font-size:9px;color:var(--accent);padding:2px 7px;border-radius:20px;box-shadow:var(--inset-sm)}
+  .mp1{left:10px;top:28px;transform:rotate(-4deg)}
+  .mp2{right:10px;top:44px;transform:rotate(3.5deg)}
+  .ghost-slot{
+    position:absolute;left:50%;top:calc(50% - 10px);transform:translate(-50%,-50%);
+    width:168px;height:220px;border-radius:16px;box-shadow:var(--inset-sm);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+    font-size:9.5px;color:#9aa5b8;text-align:center;
+  }
+  .ghost-slot strong{font-size:13px;color:#8d9bb2;letter-spacing:.08em}
+  .mini-front{
+    position:absolute;left:14px;right:14px;bottom:14px;height:64px;border-radius:16px;
+    box-shadow:var(--raised-sm);display:flex;align-items:center;justify-content:center;
+  }
+  .mini-front span{font-size:10px;letter-spacing:.18em;color:var(--muted)}
+  .index-card{
+    flex:0 0 auto;padding:14px 16px 12px;border-radius:18px;box-shadow:var(--raised-sm);
+  }
+  .index-card h3{margin:0 0 6px;font-size:10px;letter-spacing:.12em;color:var(--muted);font-weight:600}
+  .index-card ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px}
+  .index-card li{font-size:10px;color:var(--ink-2);line-height:1.7;display:flex;gap:8px}
+  .index-card li::before{content:"";width:5px;height:5px;border-radius:50%;margin-top:6px;box-shadow:var(--inset-sm);flex:0 0 auto}
+  .index-card li.is-out{color:var(--accent);font-weight:600}
+  .index-card li em{margin-left:auto;font-style:normal;color:#9aa5b8}
+  .index-card .mini-path{margin:9px 0 0;font-size:9.5px;line-height:1.7;color:#9aa5b8}
+
+  .record{
+    position:relative;min-height:0;display:flex;flex-direction:column;gap:13px;
+    padding:32px 40px 24px;border-radius:24px;background:var(--bg);box-shadow:var(--raised);
+  }
+  .record-top{display:flex;align-items:center;justify-content:space-between;gap:16px}
+  .tagchain{display:flex;align-items:center;gap:8px;font-size:10px;color:var(--muted)}
+  .tagchain span{padding:3px 10px;border-radius:20px;box-shadow:var(--inset-sm)}
+  .tagchain .tag3{color:var(--accent)}
+  .record-id{font-size:9.5px;letter-spacing:.14em;color:#a3aec2;font-family:"SFMono-Regular",Menlo,monospace}
+  .record h1{margin:0;font-size:28px;line-height:1.4;letter-spacing:.02em;font-weight:600;color:#39445a}
+  .record-meta{margin:-3px 0 0;font-size:10.5px;color:var(--muted)}
+
+  .md{display:flex;flex-direction:column;gap:11px;font-size:13.5px;line-height:1.95;color:var(--ink-2)}
+  .md h2{margin:12px 0 0;font-size:14px;font-weight:600;letter-spacing:.1em;color:var(--accent);line-height:1.5}
+  .md p{margin:0}
+  .md ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:5px}
+  .md li::marker{color:#9fb0ca}
+  .md strong{font-weight:600;color:#39445a}
+  .md code{font-family:"SFMono-Regular",Menlo,monospace;font-size:11.5px;padding:1px 6px;border-radius:6px;box-shadow:var(--inset-sm);color:#41546f}
+  .md blockquote{
+    margin:2px 0 0;padding:13px 17px;border-radius:14px;box-shadow:var(--inset-sm);
+    color:var(--muted);font-size:12.5px;line-height:1.9;
+  }
+  .md pre{
+    margin:0;padding:13px 16px;border-radius:14px;box-shadow:var(--inset-sm);overflow:auto;
+    font-family:"SFMono-Regular",Menlo,monospace;font-size:11px;line-height:1.8;color:#4a5872;
+  }
+  .record-foot{
+    margin-top:auto;padding-top:12px;display:flex;justify-content:space-between;gap:16px;
+    font-size:10px;color:var(--muted);box-shadow:0 -1px 0 rgba(163,177,198,.28);
+  }
+  .record-foot span:last-child{color:var(--ink-2)}
+
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body data-stage="drawer">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">▤</span>
+      <div class="brand-text">
+        <strong>快速标签归档</strong>
+        <small>QUICKTAGS · 本地档案柜</small>
+      </div>
+    </div>
+    <nav class="crumbs" aria-label="层级路径">
+      <button type="button" data-goto="drawer">档案柜</button>
+      <span class="sep">›</span>
+      <button type="button" data-goto="drawer">技术笔记</button>
+      <span class="sep">›</span>
+      <button type="button" data-goto="folder">CSS 布局</button>
+      <span class="sep">›</span>
+      <span class="current">Grid 自适应卡片墙</span>
+    </nav>
+    <div class="status"><span class="lamp" aria-hidden="true"></span>15 条记录 · 本地存储</div>
+  </header>
+
+  <main>
+    <section class="cabinet" aria-label="档案柜，一级标签抽屉">
+      <div class="cabinet-head"><span>档 案 柜</span><span>5 个抽屉</span></div>
+
+      <button type="button" class="drawer is-open" data-goto="drawer" data-drawer="tech">
+        <span class="drawer-no">01</span>
+        <span class="plate"><span class="name">技术笔记</span><span class="count">12</span></span>
+        <span class="pull" aria-hidden="true"></span>
+      </button>
+
+      <button type="button" class="drawer" data-goto="drawer" data-drawer="reading">
+        <span class="drawer-no">02</span>
+        <span class="plate"><span class="name">阅读摘录</span><span class="count">8</span></span>
+        <span class="pull" aria-hidden="true"></span>
+      </button>
+
+      <button type="button" class="drawer" data-goto="drawer" data-drawer="work">
+        <span class="drawer-no">03</span>
+        <span class="plate"><span class="name">工作记录</span><span class="count">6</span></span>
+        <span class="pull" aria-hidden="true"></span>
+      </button>
+
+      <button type="button" class="drawer" data-goto="drawer" data-drawer="life">
+        <span class="drawer-no">04</span>
+        <span class="plate"><span class="name">生活随记</span><span class="count">3</span></span>
+        <span class="pull" aria-hidden="true"></span>
+      </button>
+
+      <button type="button" class="drawer drawer--pending" data-goto="drawer" data-drawer="pending">
+        <span class="drawer-no">05</span>
+        <span class="plate"><span class="name">待归档</span><span class="count">2</span></span>
+        <span class="pull" aria-hidden="true"></span>
+      </button>
+
+      <p class="cabinet-hint">抽屉 = 一级标签 · 没有标签的记录进「待归档」</p>
+    </section>
+
+    <section class="desk" aria-label="工作台">
+      <div class="desk-head">
+        <div class="desk-label"><span class="desk-dot" aria-hidden="true"></span>工 作 台</div>
+        <div class="stage-switch" role="group" aria-label="切换结构示意">
+          <button type="button" data-goto="drawer">① 拉开抽屉</button>
+          <button type="button" data-goto="folder">② 打开文件夹</button>
+          <button type="button" data-goto="paper">③ 抽出纸张</button>
+        </div>
+      </div>
+
+      <div class="scenes">
+        <!-- 阶段一：抽屉 -->
+        <div class="scene scene--drawer">
+          <div class="tray">
+            <div class="tray-bar"><span>抽屉 01 · 一级标签 · 技术笔记</span><span>12 条记录 · 3 个文件夹</span></div>
+            <div class="tray-inner">
+              <button type="button" class="folder" data-goto="folder">
+                <span class="folder-tab">CSS 布局</span>
+                <span class="folder-face">
+                  <span class="folder-label">
+                    <span class="folder-title">CSS 布局</span>
+                    <span class="folder-sub">3 张 · Grid / 容器查询 / 层叠</span>
+                  </span>
+                  <span class="folder-stack" aria-hidden="true"></span>
+                </span>
+              </button>
+
+              <button type="button" class="folder" data-goto="folder">
+                <span class="folder-tab">Electron 实践</span>
+                <span class="folder-face">
+                  <span class="folder-label">
+                    <span class="folder-title">Electron 实践</span>
+                    <span class="folder-sub">2 张 · 主进程 / 打包体积</span>
+                  </span>
+                  <span class="folder-stack" aria-hidden="true"></span>
+                </span>
+              </button>
+
+              <button type="button" class="folder" data-goto="folder">
+                <span class="folder-tab">正则表达式</span>
+                <span class="folder-face">
+                  <span class="folder-label">
+                    <span class="folder-title">正则表达式</span>
+                    <span class="folder-sub">1 张 · 回溯陷阱</span>
+                  </span>
+                  <span class="folder-stack" aria-hidden="true"></span>
+                </span>
+              </button>
+
+              <div class="loose">
+                <span class="loose-cap">散页 · 只到一级</span>
+                <div class="sheet-sm">
+                  <span class="tag1">技术笔记</span>
+                  <strong>终端快捷键备忘</strong>
+                  <span class="sheet-meta">12-18 · 未分类</span>
+                </div>
+              </div>
+              <span class="tray-note">技术笔记 · 共 12 条 · 最后归档 2026-12-23</span>
+            </div>
+          </div>
+          <p class="legend"><b>文件夹</b> = 二级标签 · <b>文件夹里的纸</b> = 三级标签对应的记录 · <b>散页</b> = 只打了一级标签的记录</p>
+        </div>
+
+        <!-- 阶段二：打开文件夹 -->
+        <div class="scene scene--folder">
+          <div class="path-chips">
+            <span class="chip">技术笔记</span><span>›</span>
+            <span class="chip is-current">CSS 布局</span>
+            <span class="chip-note">文件夹里有 3 张纸，每张纸是一种三级标签</span>
+          </div>
+          <div class="open-folder">
+            <span class="of-label">文件夹 · 二级标签 · CSS 布局</span>
+            <span class="of-note">3 张纸 · 每张对应一个三级标签</span>
+            <div class="of-papers">
+              <button type="button" class="paper p1" data-goto="paper">
+                <span class="tab3">Grid</span>
+                <h2>Grid 自适应卡片墙</h2>
+                <p>auto-fit 与 minmax() 组合，一列代码替掉三档媒体查询。</p>
+                <span class="p-date">2026-12-22 · 3 个标签</span>
+              </button>
+              <button type="button" class="paper p2" data-goto="paper">
+                <span class="tab3">容器查询</span>
+                <h2>容器查询的三条使用准则</h2>
+                <p>先给容器命名，再让组件按自身宽度换排版。</p>
+                <span class="p-date">2026-12-19 · 3 个标签</span>
+              </button>
+              <button type="button" class="paper p3" data-goto="paper">
+                <span class="tab3">层叠上下文</span>
+                <h2>层叠上下文排查清单</h2>
+                <p>z-index 失效时，先找 transform、filter 与 isolation。</p>
+                <span class="p-date">2026-12-11 · 3 个标签</span>
+              </button>
+            </div>
+            <div class="of-front"><span>CSS 布局 · 3 张</span></div>
+          </div>
+        </div>
+
+        <!-- 阶段三：抽出纸张 -->
+        <div class="scene scene--paper">
+          <div class="paper-scene">
+            <div class="paper-left">
+              <div class="mini-folder">
+                <div class="mini-paper mp1">
+                  <span class="tab3">容器查询</span><br>
+                  容器查询的三条使用准则
+                </div>
+                <div class="mini-paper mp2">
+                  <span class="tab3">层叠上下文</span><br>
+                  层叠上下文排查清单
+                </div>
+                <div class="ghost-slot">
+                  <strong>Grid</strong>
+                  <span>三级标签 · 已抽出</span>
+                </div>
+                <div class="mini-front"><span>CSS 布局</span></div>
+              </div>
+              <div class="index-card">
+                <h3>本文件夹索引</h3>
+                <ul>
+                  <li class="is-out">Grid 自适应卡片墙<em>已抽出</em></li>
+                  <li>容器查询的三条使用准则<em>12-19</em></li>
+                  <li>层叠上下文排查清单<em>12-11</em></li>
+                </ul>
+                <p class="mini-path">抽出位置：档案柜 › 技术笔记 › CSS 布局 › Grid</p>
+              </div>
+            </div>
+
+            <article class="record">
+              <div class="record-top">
+                <div class="tagchain">
+                  <span>技术笔记</span><span>CSS 布局</span><span class="tag3">Grid</span>
+                </div>
+                <span class="record-id">NO. 0032</span>
+              </div>
+              <h1>Grid 自适应卡片墙</h1>
+              <p class="record-meta">2026-12-22 14:05 修改 · 本地 Markdown · 已归档</p>
+
+              <div class="md">
+                <h2>背景</h2>
+                <p>列表页的卡片墙要跟随窗口宽度变化。之前靠三档媒体查询硬切，窗口拖到一半就会留下尴尬的空列。</p>
+                <h2>做法</h2>
+                <ul>
+                  <li><code>auto-fit</code> 会折叠空列，<code>auto-fill</code> 则保留空列</li>
+                  <li>最小列宽 220px，间距统一交给 <code>gap</code></li>
+                  <li>卡片要<strong>等高对齐</strong>时，父子都设 <code>align-items: stretch</code></li>
+                </ul>
+                <pre><code>.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}</code></pre>
+                <blockquote>记得留 fallback：Safari 16 之前，<code>minmax()</code> 里的 <code>fr</code> 有解析问题。</blockquote>
+                <h2>结果</h2>
+                <p>卡片墙在 320–1440px 之间都能自动换列，样式从 42 行减到 9 行，<strong>不再需要断点</strong>。</p>
+              </div>
+
+              <footer class="record-foot">
+                <span>归档位置</span>
+                <span>档案柜 › 技术笔记 › CSS 布局 › Grid</span>
+              </footer>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+<script>
+(function(){
+  var stages=["drawer","folder","paper"];
+  var body=document.body;
+  function setStage(s,push){
+    if(stages.indexOf(s)<0) s="drawer";
+    body.dataset.stage=s;
+    if(push && location.hash!=="#"+s) history.replaceState(null,"","#"+s);
+  }
+  document.addEventListener("click",function(e){
+    var t=e.target.closest("[data-goto]");
+    if(!t) return;
+    setStage(t.dataset.goto,true);
+  });
+  document.addEventListener("keydown",function(e){
+    var i=stages.indexOf(body.dataset.stage);
+    if(e.key==="ArrowRight") setStage(stages[Math.min(i+1,2)],true);
+    if(e.key==="ArrowLeft"||e.key==="Escape") setStage(stages[Math.max(i-1,0)],true);
+  });
+  window.addEventListener("hashchange",function(){setStage(location.hash.slice(1),false);});
+  setStage(location.hash.slice(1)||"drawer",false);
+})();
+</script>
+</body>
+</html>

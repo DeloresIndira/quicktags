@@ -1,0 +1,894 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>快速标签归档 · 重拟真样张</title>
+<style>
+  :root{
+    --wood-hi:#7a4f2b;
+    --wood:#5d3a1d;
+    --wood-lo:#3a2412;
+    --wood-dark:#25160a;
+    --brass:#c8a45d;
+    --brass-hi:#f2dcaa;
+    --brass-lo:#7d5a24;
+    --paper:#f7efdc;
+    --paper-2:#efe2c6;
+    --ink:#2b2016;
+    --ink-soft:#6b5942;
+    --rule:rgba(120,140,160,.13);
+    --red-line:rgba(176,72,58,.3);
+    --manila-hi:#e9cc95;
+    --manila:#d4ae6a;
+    --manila-lo:#bb904a;
+    --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.44 0 0 0 0 0.36 0 0 0 0 0.24 0 0 0 0.20 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23p)'/%3E%3C/svg%3E");
+    --woodgrain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='260'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.34' numOctaves='4' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.13 0 0 0 0 0.07 0 0 0 0 0.03 0 0 0 0.42 0'/%3E%3C/filter%3E%3Crect width='520' height='260' filter='url(%23w)'/%3E%3C/svg%3E");
+  }
+
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;overflow:hidden;
+    display:grid;grid-template-rows:68px 1fr;
+    font-family:"PingFang SC","Hiragino Sans GB","Helvetica Neue",sans-serif;
+    color:#efdfc2;
+    background:
+      radial-gradient(120% 90% at 50% -10%,#3a2b1e 0%,#1d150e 55%,#0c0805 100%);
+  }
+  button{font:inherit;color:inherit}
+  button:focus-visible{outline:2px solid #f0d9a6;outline-offset:3px}
+  .scene button:focus-visible{outline-offset:4px}
+
+  /* ---------- 顶栏 ---------- */
+  .topbar{
+    position:relative;z-index:6;
+    display:flex;align-items:center;gap:26px;padding:0 26px;
+    background:
+      linear-gradient(180deg,rgba(255,214,160,.10),transparent 42%),
+      repeating-linear-gradient(91deg,rgba(0,0,0,.18) 0 1px,transparent 1px 12px),
+      linear-gradient(180deg,#4b2f1b,#38220f);
+    box-shadow:inset 0 1px 0 rgba(255,226,180,.22),inset 0 -1px 0 rgba(0,0,0,.7),0 14px 30px rgba(0,0,0,.5);
+  }
+  .brand{display:flex;align-items:center;gap:12px;min-width:236px}
+  .brand-mark{
+    width:40px;height:40px;display:grid;place-items:center;border-radius:7px;
+    font-size:19px;color:#3a2710;
+    background:linear-gradient(158deg,#f4e0b3,#c9a45c 52%,#8a6528);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.85),inset 0 -3px 6px rgba(0,0,0,.4),0 3px 6px rgba(0,0,0,.55);
+  }
+  .brand strong{display:block;font-family:"Songti SC","STSong",serif;font-size:17px;letter-spacing:.18em;color:#f2e1c1;font-weight:600}
+  .brand small{display:block;margin-top:3px;font-size:10.5px;letter-spacing:.18em;color:#b1916249;color:#b19162}
+
+  .crumbs{display:flex;align-items:center;gap:9px;margin:0 auto;font-size:12.5px;color:#bfa27a}
+  .crumbs .sep{color:#7a5f3d}
+  .crumbs button{
+    border:0;background:none;padding:2px 1px;cursor:pointer;color:#c9ae86;
+    border-bottom:1px dashed rgba(201,174,134,.35);
+  }
+  .crumbs button:hover{color:#f3e2c2;border-bottom-color:#e2c795}
+  .crumbs .current{
+    color:#f6e8cc;padding:3px 10px;border-radius:3px;
+    background:linear-gradient(#3c2814,#2c1c0d);
+    box-shadow:inset 0 1px 2px rgba(0,0,0,.8),0 1px 0 rgba(255,220,170,.14);
+  }
+
+  .status{
+    display:flex;align-items:center;gap:8px;font-size:11.5px;letter-spacing:.08em;color:#c1a47c;
+    padding:7px 14px;border-radius:20px;
+    background:rgba(0,0,0,.32);
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.7),0 1px 0 rgba(255,220,170,.12);
+  }
+  .lamp{width:7px;height:7px;border-radius:50%;background:#8fc47a;box-shadow:0 0 7px #8fc47a,0 0 2px #d9ffcb inset}
+
+  /* ---------- 主区 ---------- */
+  main{
+    display:grid;grid-template-columns:330px minmax(0,1fr);gap:22px;
+    padding:18px 24px 22px;min-height:0;
+  }
+
+  /* ---------- 档案柜 ---------- */
+  .cabinet{
+    position:relative;display:flex;flex-direction:column;gap:11px;min-height:0;
+    padding:17px 17px 13px;border-radius:8px 8px 12px 12px;
+    background:
+      radial-gradient(circle at 13px 13px,#dcc088 0 2px,#74522433 2px 3px,transparent 4px),
+      radial-gradient(circle at calc(100% - 13px) 13px,#dcc088 0 2px,#74522433 2px 3px,transparent 4px),
+      radial-gradient(circle at 13px calc(100% - 13px),#dcc088 0 2px,#74522433 2px 3px,transparent 4px),
+      radial-gradient(circle at calc(100% - 13px) calc(100% - 13px),#dcc088 0 2px,#74522433 2px 3px,transparent 4px),
+      linear-gradient(90deg,rgba(0,0,0,.4),transparent 9%,transparent 91%,rgba(0,0,0,.4)),
+      repeating-linear-gradient(92deg,rgba(0,0,0,.17) 0 1px,transparent 1px 9px),
+      linear-gradient(174deg,#6a4526,#472a15 46%,#301c0d);
+    box-shadow:
+      inset 0 2px 0 rgba(255,214,160,.28),
+      inset 0 -24px 46px rgba(0,0,0,.55),
+      0 26px 52px rgba(0,0,0,.6),
+      0 2px 0 #1c1108;
+  }
+  .cabinet::after{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    background-image:var(--woodgrain);opacity:.75;mix-blend-mode:multiply;
+  }
+  .cabinet > *{position:relative;z-index:1}
+
+  .cabinet-head{display:flex;align-items:center;justify-content:space-between;padding:0 4px 2px}
+  .cabinet-head span:first-child{
+    font-family:"Songti SC",serif;font-size:13px;letter-spacing:.3em;color:#dcc39a;
+    text-shadow:0 1px 0 rgba(0,0,0,.8),0 -1px 0 rgba(255,220,170,.18);
+  }
+  .cabinet-head span:last-child{font-size:10.5px;letter-spacing:.12em;color:#a3855c}
+
+  .drawer{
+    position:relative;flex:1 1 0;min-height:0;border:0;cursor:pointer;text-align:left;
+    padding:0 16px 0 58px;border-radius:5px;
+    background:
+      radial-gradient(130% 90% at 50% -30%,rgba(255,222,170,.16),transparent 58%),
+      linear-gradient(90deg,rgba(0,0,0,.34),transparent 7%,transparent 93%,rgba(0,0,0,.34)),
+      linear-gradient(180deg,rgba(255,236,204,.14),transparent 14%,transparent 84%,rgba(0,0,0,.38)),
+      linear-gradient(180deg,transparent 71%,rgba(0,0,0,.26) 72%,rgba(255,224,182,.12) 73%,transparent 74%),
+      repeating-linear-gradient(91deg,rgba(0,0,0,.16) 0 1px,transparent 1px 11px),
+      repeating-linear-gradient(179deg,rgba(255,220,170,.05) 0 2px,transparent 2px 21px),
+      linear-gradient(180deg,#7d512c,#5f3c1e 52%,#462a12);
+    box-shadow:
+      inset 0 0 0 1px rgba(24,13,4,.55),
+      inset 0 2px 0 rgba(255,224,182,.32),
+      inset 0 -4px 9px rgba(0,0,0,.6),
+      0 3px 5px rgba(0,0,0,.55),
+      0 1px 0 #2a180a;
+    transition:transform .42s cubic-bezier(.2,.9,.2,1),filter .3s,box-shadow .3s;
+    display:flex;align-items:center;
+  }
+  .drawer::before{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    background-image:var(--woodgrain);opacity:.7;mix-blend-mode:multiply;
+  }
+  .drawer:hover{filter:brightness(1.07)}
+  .drawer.is-open{
+    transform:translateX(12px);
+    box-shadow:
+      inset 0 1px 0 rgba(255,224,182,.5),
+      inset 0 -5px 10px rgba(0,0,0,.55),
+      -9px 8px 18px rgba(0,0,0,.6),
+      9px 0 0 -6px rgba(0,0,0,.55),
+      0 1px 0 #2a180a;
+    filter:brightness(1.05);
+  }
+  .drawer.is-open::before{opacity:.55}
+  .drawer-no{
+    position:absolute;left:17px;top:50%;transform:translateY(-50%);
+    font-family:"Courier New",monospace;font-size:11px;letter-spacing:.08em;color:#c1a173;opacity:.75;
+  }
+  .plate{
+    position:relative;display:inline-flex;align-items:center;gap:11px;
+    padding:6px 20px 6px 22px;border-radius:3px;
+    background:linear-gradient(180deg,#d5b373,#a8823f 62%,#8a6528);
+    box-shadow:
+      inset 0 1px 0 rgba(255,246,214,.8),
+      inset 0 -2px 3px rgba(64,38,4,.55),
+      0 1px 3px rgba(0,0,0,.55);
+  }
+  .plate::before,.plate::after{
+    content:"";position:absolute;top:50%;width:5px;height:5px;border-radius:50%;
+    transform:translateY(-50%);
+    background:radial-gradient(circle at 35% 30%,#ffeec4,#8a6528 65%,#4f3608);
+    box-shadow:0 0 0 1px rgba(50,32,4,.5),0 1px 0 rgba(255,244,214,.35);
+  }
+  .plate::before{left:7px}
+  .plate::after{right:7px}
+  .plate .name{
+    font-family:"Songti SC","STSong",serif;font-size:14.5px;letter-spacing:.16em;color:#2c1c0b;
+    text-shadow:0 1px 0 rgba(255,244,214,.6);
+  }
+  .plate .count{
+    font-size:10px;letter-spacing:.04em;color:#4a3413;
+    padding:2px 6px;border-radius:2px;background:rgba(255,246,214,.5);
+    box-shadow:inset 0 1px 1px rgba(255,255,255,.7),0 0 0 1px rgba(90,62,18,.25);
+  }
+  .pull{
+    position:absolute;right:20px;top:50%;transform:translateY(-50%);
+    width:66px;height:11px;border-radius:6px;
+    background:linear-gradient(180deg,#f7e0ad,#b48b46 42%,#6f4d1b);
+    box-shadow:
+      0 1px 0 rgba(255,255,255,.55) inset,
+      inset 0 -2px 3px rgba(0,0,0,.5),
+      0 3px 5px rgba(0,0,0,.6),
+      0 -1px 0 rgba(0,0,0,.4);
+  }
+  .pull::before,.pull::after{
+    content:"";position:absolute;top:50%;width:7px;height:7px;border-radius:50%;transform:translateY(-50%);
+    background:radial-gradient(circle at 35% 30%,#ffeec4,#a37c3a 60%,#6c4a17);
+    box-shadow:0 0 0 1px rgba(0,0,0,.4);
+  }
+  .pull::before{left:-5px}
+  .pull::after{right:-5px}
+
+  .drawer--pending{margin-top:4px;flex:0 0 74px;background:
+      repeating-linear-gradient(90deg,rgba(0,0,0,.28) 0 2px,transparent 2px 9px),
+      linear-gradient(180deg,#5a4527,#3f2f18 60%,#33240f);
+  }
+  .drawer--pending .plate{background:linear-gradient(180deg,#cdbd9b,#a99873 60%,#8f7f5c);height:34px;border-radius:3px}
+  .drawer--pending .plate .name{font-size:13px;color:#332914}
+  .drawer--pending .pull{width:52px;opacity:.85}
+
+  .cabinet-hint{
+    margin:1px 0 0;padding-left:4px;font-size:10.5px;letter-spacing:.1em;color:#a3855c;
+    text-shadow:0 1px 0 rgba(0,0,0,.6);
+  }
+
+  /* ---------- 工作台 ---------- */
+  .desk{
+    position:relative;min-height:0;display:flex;flex-direction:column;gap:12px;
+    padding:12px 18px 18px;border-radius:12px;
+    background:
+      radial-gradient(120% 70% at 50% -20%,rgba(255,226,180,.12),transparent 60%),
+      repeating-linear-gradient(88deg,rgba(0,0,0,.2) 0 1px,transparent 1px 13px),
+      linear-gradient(180deg,#4e3320,#3a2515 62%,#2a1a0e);
+    box-shadow:
+      inset 0 0 0 1px rgba(255,214,160,.12),
+      inset 0 26px 50px rgba(0,0,0,.38),
+      0 30px 60px rgba(0,0,0,.55);
+  }
+  .desk::before{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    background-image:var(--woodgrain);opacity:.55;mix-blend-mode:multiply;
+  }
+  .desk > *{position:relative;z-index:1}
+
+  .desk-head{display:flex;align-items:center;justify-content:space-between;height:32px;flex:0 0 auto}
+  .desk-label{display:flex;align-items:center;gap:9px;font-size:11px;letter-spacing:.22em;color:#b79a70}
+  .desk-dot{width:6px;height:6px;border-radius:50%;background:#c9a55f;box-shadow:0 0 6px rgba(201,165,95,.8)}
+  .stage-switch{
+    display:flex;gap:4px;padding:4px;border-radius:7px;
+    background:rgba(0,0,0,.36);
+    box-shadow:inset 0 2px 5px rgba(0,0,0,.65),0 1px 0 rgba(255,220,170,.14);
+  }
+  .stage-switch button{
+    border:0;background:transparent;cursor:pointer;padding:5px 12px;border-radius:5px;
+    font-size:11.5px;letter-spacing:.06em;color:#bda283;transition:background .2s,color .2s,box-shadow .2s;
+  }
+  .stage-switch button:hover{color:#f3e4c9}
+  body[data-stage="drawer"] .stage-switch [data-goto="drawer"],
+  body[data-stage="folder"] .stage-switch [data-goto="folder"],
+  body[data-stage="paper"] .stage-switch [data-goto="paper"]{
+    background:linear-gradient(180deg,#f3e3c0,#d7bd8d);color:#3a2710;
+    box-shadow:0 1px 2px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.8);
+  }
+
+  .scenes{position:relative;flex:1 1 auto;min-height:0}
+  .scene{
+    position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;min-height:0;
+    opacity:0;visibility:hidden;transform:translateY(10px);
+    transition:opacity .34s ease,transform .42s cubic-bezier(.2,.9,.2,1),visibility .34s;
+  }
+  body[data-stage="drawer"] .scene--drawer,
+  body[data-stage="folder"] .scene--folder,
+  body[data-stage="paper"] .scene--paper{opacity:1;visibility:visible;transform:none}
+
+  /* ---------- 抽屉俯视托盘 ---------- */
+  .tray{
+    flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:9px;border-radius:9px;
+    background:linear-gradient(180deg,#6a4525,#4b3017 40%,#37220f);
+    box-shadow:
+      0 0 0 1px rgba(255,214,160,.18),
+      0 22px 38px rgba(0,0,0,.62),
+      0 2px 0 rgba(0,0,0,.5);
+  }
+  .tray-bar{
+    display:flex;justify-content:space-between;align-items:center;height:26px;padding:0 12px;
+    border-radius:4px 4px 0 0;
+    background:linear-gradient(180deg,#2b1a0c,#3a2412);
+    box-shadow:inset 0 -1px 0 rgba(255,214,160,.18),inset 0 2px 4px rgba(0,0,0,.7);
+    font-size:10.5px;letter-spacing:.13em;color:#b5996e;
+  }
+  .tray-bar span:last-child{color:#8f7a58}
+  .tray-inner{
+    position:relative;flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;gap:26px;
+    padding:26px 26px 40px;border-radius:0 0 5px 5px;
+    background:
+      repeating-linear-gradient(90deg,rgba(0,0,0,.22) 0 1px,rgba(255,220,170,.02) 1px 14px),
+      linear-gradient(180deg,#33200f,#452c17 30%,#2c1a0c);
+    box-shadow:
+      inset 0 14px 24px rgba(0,0,0,.72),
+      inset 16px 0 22px rgba(0,0,0,.55),
+      inset -16px 0 22px rgba(0,0,0,.55),
+      inset 0 -10px 18px rgba(0,0,0,.6);
+  }
+  .tray-note{
+    position:absolute;left:30px;bottom:15px;font-size:10px;letter-spacing:.14em;
+    color:rgba(206,178,132,.55);text-shadow:0 1px 0 rgba(0,0,0,.6);
+  }
+  .tray-note::before{content:"✎ ";opacity:.7}
+
+  /* 文件夹 */
+  .folder{
+    position:relative;flex:0 0 268px;height:min(360px,100%);border:0;background:none;padding:0;
+    cursor:pointer;text-align:left;transform:rotate(-.7deg);
+    transition:transform .35s cubic-bezier(.2,.9,.2,1),filter .3s;
+  }
+  .folder:hover{transform:rotate(0deg) translateY(-5px)}
+  .folder:active{transform:translateY(-1px)}
+  .folder-tab{
+    position:relative;z-index:2;display:inline-block;padding:6px 15px 5px;margin-left:14px;
+    font-family:"Songti SC",serif;font-size:12.5px;letter-spacing:.1em;color:#422d10;
+    border-radius:5px 5px 0 0;
+    background:linear-gradient(180deg,#efd7a3,#d6b26d);
+    box-shadow:inset 0 1px 0 rgba(255,250,232,.85),0 1px 2px rgba(0,0,0,.4);
+  }
+  .folder-face{
+    position:relative;display:flex;flex-direction:column;gap:8px;margin-top:-1px;
+    height:calc(100% - 22px);padding:20px 20px 18px;border-radius:3px;overflow:hidden;
+    background:
+      repeating-linear-gradient(0deg,rgba(122,84,32,.055) 0 1px,transparent 1px 4px),
+      linear-gradient(158deg,var(--manila-hi),var(--manila) 58%,var(--manila-lo));
+    box-shadow:
+      inset 0 1px 0 rgba(255,250,232,.75),
+      inset 0 -4px 9px rgba(92,58,12,.32),
+      0 12px 20px rgba(0,0,0,.5),
+      0 2px 3px rgba(0,0,0,.35);
+  }
+  .folder-face::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background-image:var(--grain);opacity:.5;mix-blend-mode:multiply;
+  }
+  .folder-title{
+    position:relative;z-index:1;font-family:"Songti SC",serif;font-size:16px;letter-spacing:.1em;color:#3b2a10;
+  }
+  .folder-sub{position:relative;z-index:1;font-size:10.5px;letter-spacing:.05em;color:#6a5426;line-height:1.7}
+  .folder-label{
+    position:relative;z-index:2;display:flex;flex-direction:column;gap:3px;align-self:flex-start;
+    margin:4px 0 0 2px;padding:8px 12px 9px;max-width:calc(100% - 10px);
+    background:linear-gradient(160deg,#fdf8ec,#f0e5cd);border-radius:1px;
+    transform:rotate(-1.4deg);
+    box-shadow:0 1px 2px rgba(0,0,0,.25),0 0 0 1px rgba(150,118,60,.2);
+  }
+  .folder-label::before{
+    content:"";position:absolute;left:-6px;top:-5px;width:38px;height:12px;
+    background:rgba(255,255,255,.35);border:1px solid rgba(150,118,60,.25);
+    transform:rotate(-6deg);
+  }
+  .folder-stack{
+    position:absolute;left:20px;right:20px;bottom:12px;height:54px;z-index:1;
+  }
+  .folder-stack::before,.folder-stack::after{
+    content:"";position:absolute;left:0;right:0;border-radius:1px;
+    background:
+      repeating-linear-gradient(180deg,transparent 0 22px,rgba(120,140,160,.18) 22px 23px),
+      linear-gradient(160deg,#fcf6e6,#eee0c3);
+    box-shadow:0 -1px 0 rgba(110,80,34,.25),0 2px 4px rgba(0,0,0,.22);
+  }
+  .folder-stack::before{bottom:16px;height:34px;transform:rotate(-.8deg)}
+  .folder-stack::after{bottom:0;height:34px;transform:rotate(.5deg)}
+  .folder-peek{
+    position:absolute;left:22px;right:22px;bottom:16px;height:16px;border-radius:2px;
+    background:linear-gradient(180deg,#fbf4e4,#ecdfc4);
+    box-shadow:0 -1px 0 rgba(120,90,40,.25),0 3px 5px rgba(0,0,0,.28);
+  }
+  .folder-peek::after{
+    content:"";position:absolute;left:0;right:0;top:6px;height:1px;
+    background:rgba(120,140,160,.28);
+  }
+  .folder--2{transform:rotate(.9deg)}
+  .folder--2 .folder-tab{background:linear-gradient(180deg,#e6d3ae,#cdb488)}
+  .folder--3{transform:rotate(-.3deg)}
+  .folder--3 .folder-face{background:linear-gradient(158deg,#e3cfa1,#cdb57e 60%,#b89a5f)}
+
+  /* 散页（只到一级） */
+  .loose{position:relative;width:196px;height:min(360px,100%);flex:0 0 196px;display:flex;align-items:center;justify-content:center}
+  .loose-cap{
+    position:absolute;top:2px;left:50%;transform:translateX(-50%);white-space:nowrap;
+    font-size:9.5px;letter-spacing:.14em;color:#a98a60;
+  }
+  .sheet-sm{
+    position:relative;width:168px;height:196px;padding:26px 18px 16px;border-radius:2px;
+    transform:rotate(4.5deg);
+    background:
+      linear-gradient(90deg,transparent 0 16px,rgba(176,72,58,.22) 16px 17px,transparent 17px) no-repeat,
+      repeating-linear-gradient(180deg,transparent 0 23px,rgba(120,140,160,.18) 23px 24px),
+      linear-gradient(160deg,#fbf4e2,#eee0c4);
+    box-shadow:0 16px 26px rgba(0,0,0,.55),0 1px 2px rgba(0,0,0,.4),inset 0 0 0 1px rgba(255,255,255,.5);
+    display:flex;flex-direction:column;gap:8px;
+  }
+  .sheet-sm::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background-image:var(--grain);opacity:.6;mix-blend-mode:multiply;
+  }
+  .sheet-sm strong{font-family:"Songti SC",serif;font-size:13.5px;line-height:1.5;color:#2b2016;letter-spacing:.04em}
+  .tag1{
+    align-self:flex-start;font-size:9.5px;letter-spacing:.08em;color:#4a3413;
+    padding:2px 7px;border-radius:2px;background:linear-gradient(#f2e2b9,#ddc28d);
+    box-shadow:0 0 0 1px rgba(140,105,45,.4);
+  }
+  .sheet-meta{font-size:10px;color:#8a7554;margin-top:auto;letter-spacing:.06em}
+
+  .legend{
+    flex:0 0 auto;margin:0;padding-left:2px;
+    font-size:11px;letter-spacing:.06em;color:#a98a60;line-height:1.5;
+  }
+  .legend b{color:#d9bb8c;font-weight:500}
+
+  /* ---------- 打开文件夹 ---------- */
+  .path-chips{display:flex;align-items:center;gap:8px;font-size:11px;color:#a98a60;height:24px;flex:0 0 auto}
+  .chip{
+    padding:3px 10px;border-radius:2px;letter-spacing:.08em;color:#e6d1ab;
+    background:rgba(0,0,0,.3);box-shadow:inset 0 1px 2px rgba(0,0,0,.6),0 1px 0 rgba(255,220,170,.1);
+  }
+  .chip.is-current{background:linear-gradient(#d9bd8a,#b08d4f);color:#2c1c0b;box-shadow:0 1px 2px rgba(0,0,0,.5)}
+  .chip-note{margin-left:auto;color:#96794f;letter-spacing:.1em}
+
+  .open-folder{
+    position:relative;flex:1 1 auto;min-height:0;border-radius:4px;
+    background:
+      repeating-linear-gradient(0deg,rgba(122,84,32,.05) 0 1px,transparent 1px 4px),
+      linear-gradient(178deg,#e6c988,#d2ac66 62%,#bd9350);
+    box-shadow:
+      inset 0 1px 0 rgba(255,250,232,.65),
+      inset 0 -18px 30px rgba(80,50,8,.3),
+      0 26px 46px rgba(0,0,0,.6);
+  }
+  .open-folder::before{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background-image:var(--grain);opacity:.5;mix-blend-mode:multiply;
+  }
+  .of-label{
+    position:absolute;left:26px;top:18px;font-family:"Songti SC",serif;font-size:12px;
+    letter-spacing:.14em;color:#6b5424;
+  }
+  .of-note{
+    position:absolute;right:28px;top:20px;font-size:10.5px;letter-spacing:.1em;color:#7d6535;
+  }
+  .of-papers{position:absolute;inset:0}
+  .paper{
+    position:absolute;bottom:104px;width:302px;height:408px;border:0;padding:24px 24px 20px;
+    cursor:pointer;text-align:left;border-radius:2px;display:flex;flex-direction:column;gap:10px;
+    background:
+      linear-gradient(90deg,transparent 0 26px,rgba(176,72,58,.24) 26px 27px,transparent 27px) no-repeat,
+      repeating-linear-gradient(180deg,transparent 0 27px,rgba(120,140,160,.15) 27px 28px),
+      linear-gradient(160deg,#fbf4e2,#f1e5ca 70%,#e9dabb);
+    box-shadow:0 22px 34px rgba(0,0,0,.5),0 3px 5px rgba(0,0,0,.35),inset 0 0 0 1px rgba(255,255,255,.45);
+    transition:transform .35s cubic-bezier(.2,.9,.2,1),box-shadow .3s;
+  }
+  .paper::after{
+    content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+    background-image:var(--grain);opacity:.6;mix-blend-mode:multiply;
+  }
+  .paper:hover{box-shadow:0 30px 44px rgba(0,0,0,.55),0 3px 5px rgba(0,0,0,.35);z-index:6}
+  .paper .tab3{
+    position:relative;z-index:1;align-self:flex-start;transform:rotate(-1.6deg);
+    font-size:10px;letter-spacing:.12em;color:#4a3413;padding:3px 9px;border-radius:2px;
+    background:linear-gradient(#f4e6c2,#dec493);
+    box-shadow:0 0 0 1px rgba(146,110,48,.45),0 1px 2px rgba(0,0,0,.18);
+  }
+  .paper h2{
+    position:relative;z-index:1;margin:2px 0 0;font-family:"Songti SC","STSong",serif;
+    font-size:20px;line-height:1.45;letter-spacing:.04em;color:#2b2016;font-weight:600;
+  }
+  .paper p{margin:0;font-size:11.5px;line-height:1.85;color:#6b5942;position:relative;z-index:1}
+  .paper .p-date{
+    margin-top:auto;font-size:10px;letter-spacing:.1em;color:#8f7a57;
+    position:relative;z-index:1;padding-top:8px;border-top:1px dashed rgba(120,95,55,.3);
+  }
+  .p1{left:56px;transform:rotate(-5.5deg)}
+  .p1:hover{transform:rotate(-5.5deg) translateY(-14px)}
+  .p2{left:50%;margin-left:-151px;z-index:2;transform:rotate(.6deg) translateY(-16px)}
+  .p2:hover{transform:rotate(0deg) translateY(-30px)}
+  .p3{right:56px;transform:rotate(5deg)}
+  .p3:hover{transform:rotate(5deg) translateY(-14px)}
+
+  .of-front{
+    position:absolute;left:0;right:0;bottom:0;height:82px;border-radius:0 0 3px 3px;
+    background:linear-gradient(180deg,#dcbd7d,#c9a25b 60%,#b78b44);
+    box-shadow:
+      inset 0 2px 0 rgba(255,250,232,.6),
+      inset 0 -8px 16px rgba(84,54,10,.35),
+      0 -12px 20px rgba(0,0,0,.3);
+  }
+  .of-front::before{
+    content:"";position:absolute;inset:0;background-image:var(--grain);opacity:.45;mix-blend-mode:multiply;
+  }
+  .of-front span{
+    position:absolute;left:50%;top:26px;transform:translateX(-50%);
+    font-family:"Songti SC",serif;font-size:14px;letter-spacing:.26em;color:#5c4419;
+    text-shadow:0 1px 0 rgba(255,246,220,.5);
+  }
+  .of-front::after{
+    content:"";position:absolute;left:26px;right:26px;top:16px;height:1px;
+    background:rgba(92,62,18,.25);
+  }
+
+  /* ---------- 抽出纸张 ---------- */
+  .paper-scene{display:grid;grid-template-columns:312px minmax(0,1fr);gap:26px;min-height:0;height:100%}
+  .paper-left{display:flex;flex-direction:column;gap:12px;min-height:0}
+  .mini-folder{
+    position:relative;flex:1 1 auto;min-height:0;border-radius:4px;overflow:hidden;
+    background:linear-gradient(178deg,#d8b878,#c29a55 60%,#b0873f);
+    box-shadow:inset 0 1px 0 rgba(255,250,232,.55),0 20px 36px rgba(0,0,0,.55);
+  }
+  .mini-folder::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background-image:var(--grain);opacity:.45;mix-blend-mode:multiply;
+  }
+  .mini-paper{
+    position:absolute;width:160px;height:212px;border-radius:2px;
+    background:
+      repeating-linear-gradient(180deg,transparent 0 20px,rgba(120,140,160,.16) 20px 21px),
+      linear-gradient(160deg,#faf3e1,#eee0c4);
+    box-shadow:0 14px 22px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.5);
+    padding:14px 12px;font-size:10px;color:#6b5942;line-height:1.75;
+  }
+  .mini-paper .tab3{margin-bottom:8px}
+  .mp1{left:-4px;top:30px;transform:rotate(-7deg)}
+  .mp2{right:-4px;top:48px;transform:rotate(5.5deg)}
+  .ghost-slot{
+    position:absolute;left:50%;top:calc(50% - 12px);transform:translate(-50%,-50%);
+    width:174px;height:228px;border-radius:3px;
+    border:1.5px dashed rgba(84,55,12,.4);
+    background:rgba(255,250,232,.1);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;
+    color:#5f4718;font-size:10px;letter-spacing:.12em;text-align:center;
+  }
+  .ghost-slot strong{font-family:"Songti SC",serif;font-size:14px;letter-spacing:.16em}
+  .mini-front{
+    position:absolute;left:0;right:0;bottom:0;height:74px;
+    background:linear-gradient(180deg,#dcbd7d,#c39a52 60%,#af833c);
+    box-shadow:inset 0 2px 0 rgba(255,250,232,.55),0 -10px 18px rgba(0,0,0,.28);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .mini-front span{font-family:"Songti SC",serif;font-size:11.5px;letter-spacing:.2em;color:#5c4419}
+
+  .index-card{
+    position:relative;flex:0 0 auto;padding:13px 16px 12px;border-radius:2px;color:#5b4726;
+    background:
+      repeating-linear-gradient(180deg,transparent 0 21px,rgba(120,140,160,.16) 21px 22px),
+      linear-gradient(160deg,#fbf4e3,#efe2c7);
+    box-shadow:0 10px 18px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.5);
+    transform:rotate(-.5deg);
+  }
+  .index-card h3{
+    margin:0 0 5px;font-family:"Songti SC",serif;font-size:11.5px;font-weight:500;
+    letter-spacing:.16em;color:#7a6237;
+  }
+  .index-card ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:1px}
+  .index-card li{
+    display:flex;align-items:center;gap:7px;font-size:10.5px;letter-spacing:.05em;
+    line-height:21px;color:#6b563a;
+  }
+  .index-card li::before{content:"";width:4px;height:4px;border-radius:50%;background:#b3965f;flex:0 0 auto}
+  .index-card li.is-out{color:#3b2d18;font-weight:600}
+  .index-card li.is-out::before{background:#a8503f}
+  .index-card li em{margin-left:auto;font-style:normal;font-size:9.5px;color:#9c855e}
+  .index-card .mini-path{
+    margin:9px 0 0;padding-top:8px;border-top:1px dashed rgba(120,95,55,.35);
+    font-size:10px;line-height:1.7;letter-spacing:.06em;color:#8b7551;
+  }
+  .index-card .mini-path b{color:#5c4724;font-weight:500}
+
+  .stamp{
+    position:absolute;right:34px;bottom:62px;width:104px;height:104px;border-radius:50%;
+    border:2px solid rgba(150,58,46,.36);display:grid;place-items:center;text-align:center;
+    transform:rotate(-11deg);color:rgba(150,58,46,.48);mix-blend-mode:multiply;
+    font-family:"Songti SC",serif;font-size:9.5px;letter-spacing:.14em;line-height:1.9;
+    box-shadow:inset 0 0 0 3px rgba(150,58,46,.12),inset 0 0 0 4px rgba(150,58,46,.22);
+    pointer-events:none;z-index:2;
+  }
+  .stamp b{display:block;font-size:12px;letter-spacing:.18em;font-weight:600}
+
+  .record{
+    position:relative;min-height:0;display:flex;flex-direction:column;gap:13px;
+    padding:30px 40px 24px 54px;border-radius:2px;color:var(--ink);
+    background:
+      radial-gradient(circle at 17px 22%,rgba(0,0,0,.06),transparent 7px),
+      linear-gradient(90deg,transparent 0 34px,rgba(176,72,58,.22) 34px 35px,transparent 35px) no-repeat,
+      repeating-linear-gradient(180deg,transparent 0 31px,rgba(120,140,160,.14) 31px 32px),
+      linear-gradient(165deg,#fcf6e6,#f4e9d1 65%,#eee0c2);
+    box-shadow:
+      0 30px 56px rgba(0,0,0,.6),
+      0 4px 8px rgba(0,0,0,.35),
+      inset 0 0 0 1px rgba(255,255,255,.5);
+  }
+  .record::after{
+    content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+    background-image:var(--grain);opacity:.55;mix-blend-mode:multiply;
+  }
+  .record > :not(.stamp){position:relative;z-index:1}
+  .record-top{display:flex;align-items:center;justify-content:space-between;gap:16px}
+  .tagchain{display:flex;align-items:center;gap:7px;font-size:10.5px;letter-spacing:.08em;color:#6b5424}
+  .tagchain span{
+    padding:3px 9px;border-radius:2px;background:rgba(210,186,140,.45);
+    box-shadow:0 0 0 1px rgba(150,116,54,.25);
+  }
+  .tagchain .tag3{background:linear-gradient(#f0dcb0,#dcc08c);color:#412d0d;box-shadow:0 0 0 1px rgba(140,105,44,.45)}
+  .record-id{font-size:10px;letter-spacing:.16em;color:#9a8562;font-family:"Courier New",monospace}
+  .record h1{
+    margin:0;font-family:"Songti SC","STSong",serif;font-size:31px;line-height:1.35;
+    letter-spacing:.04em;font-weight:600;color:#241a10;
+  }
+  .record-meta{margin:-4px 0 0;font-size:11px;letter-spacing:.1em;color:#8b7551}
+
+  .md{display:flex;flex-direction:column;gap:12px;font-size:14px;line-height:2;color:#3e3123}
+  .md h2{
+    margin:12px 0 0;font-family:"Songti SC",serif;font-size:15.5px;letter-spacing:.16em;color:#4a3413;
+    padding-left:11px;border-left:3px solid #b58f4d;line-height:1.5;
+  }
+  .md p{margin:0}
+  .md ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:5px}
+  .md li::marker{color:#a9853f}
+  .md strong{font-weight:700;color:#241a10;box-shadow:inset 0 -7px 0 rgba(226,199,138,.55)}
+  .md code{
+    font-family:"SFMono-Regular",Menlo,monospace;font-size:12.5px;padding:1px 6px;border-radius:2px;
+    background:rgba(120,95,52,.12);color:#5a431c;border:1px solid rgba(120,95,52,.15);
+  }
+  .md blockquote{
+    margin:2px 0 0;padding:12px 16px;border-left:2px solid #c0a066;
+    background:rgba(196,166,106,.14);color:#5d4a2e;font-size:13px;line-height:1.95;
+  }
+  .md pre{
+    margin:0;padding:12px 16px;border-radius:2px;overflow:auto;
+    background:rgba(84,60,24,.09);border:1px solid rgba(120,95,52,.22);
+    box-shadow:inset 0 1px 3px rgba(90,65,25,.12);
+    font-family:"SFMono-Regular",Menlo,monospace;font-size:11.5px;line-height:1.8;color:#4a3a1c;
+  }
+  .record-foot{
+    margin-top:auto;padding-top:12px;border-top:1px dashed rgba(120,95,55,.35);
+    display:flex;justify-content:space-between;gap:16px;
+    font-size:10.5px;letter-spacing:.08em;color:#8b7551;
+  }
+  .record-foot span:last-child{font-family:"Songti SC",serif;color:#5c4724}
+
+  @media (prefers-reduced-motion:reduce){
+    *{transition:none!important;animation:none!important}
+  }
+</style>
+</head>
+<body data-stage="drawer">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">▤</span>
+      <div class="brand-text">
+        <strong>快速标签归档</strong>
+        <small>QUICKTAGS · 本地档案柜</small>
+      </div>
+    </div>
+    <nav class="crumbs" aria-label="层级路径">
+      <button type="button" data-goto="drawer">档案柜</button>
+      <span class="sep">›</span>
+      <button type="button" data-goto="drawer">技术笔记</button>
+      <span class="sep">›</span>
+      <button type="button" data-goto="folder">CSS 布局</button>
+      <span class="sep">›</span>
+      <span class="current">Grid 自适应卡片墙</span>
+    </nav>
+    <div class="status"><span class="lamp" aria-hidden="true"></span>15 条记录 · 本地存储</div>
+  </header>
+
+  <main>
+    <section class="cabinet" aria-label="档案柜，一级标签抽屉">
+      <div class="cabinet-head"><span>档 案 柜</span><span>5 个抽屉</span></div>
+
+      <button type="button" class="drawer is-open" data-goto="drawer" data-drawer="tech">
+        <span class="drawer-no">01</span>
+        <span class="plate"><span class="name">技术笔记</span><span class="count">12</span></span>
+        <span class="pull" aria-hidden="true"></span>
+      </button>
+
+      <button type="button" class="drawer" data-goto="drawer" data-drawer="reading">
+        <span class="drawer-no">02</span>
+        <span class="plate"><span class="name">阅读摘录</span><span class="count">8</span></span>
+        <span class="pull" aria-hidden="true"></span>
+      </button>
+
+      <button type="button" class="drawer" data-goto="drawer" data-drawer="work">
+        <span class="drawer-no">03</span>
+        <span class="plate"><span class="name">工作记录</span><span class="count">6</span></span>
+        <span class="pull" aria-hidden="true"></span>
+      </button>
+
+      <button type="button" class="drawer" data-goto="drawer" data-drawer="life">
+        <span class="drawer-no">04</span>
+        <span class="plate"><span class="name">生活随记</span><span class="count">3</span></span>
+        <span class="pull" aria-hidden="true"></span>
+      </button>
+
+      <button type="button" class="drawer drawer--pending" data-goto="drawer" data-drawer="pending">
+        <span class="drawer-no">05</span>
+        <span class="plate"><span class="name">待归档</span><span class="count">2</span></span>
+        <span class="pull" aria-hidden="true"></span>
+      </button>
+
+      <p class="cabinet-hint">抽屉 = 一级标签 · 没有标签的记录进「待归档」</p>
+    </section>
+
+    <section class="desk" aria-label="工作台">
+      <div class="desk-head">
+        <div class="desk-label"><span class="desk-dot" aria-hidden="true"></span>工 作 台</div>
+        <div class="stage-switch" role="group" aria-label="切换结构示意">
+          <button type="button" data-goto="drawer">① 拉开抽屉</button>
+          <button type="button" data-goto="folder">② 打开文件夹</button>
+          <button type="button" data-goto="paper">③ 抽出纸张</button>
+        </div>
+      </div>
+
+      <div class="scenes">
+        <!-- 阶段一：抽屉 -->
+        <div class="scene scene--drawer">
+          <div class="tray">
+            <div class="tray-bar"><span>抽屉 01 · 技术笔记</span><span>12 条记录 · 3 个文件夹</span></div>
+            <div class="tray-inner">
+              <button type="button" class="folder" data-goto="folder">
+                <span class="folder-tab">CSS 布局</span>
+                <span class="folder-face">
+                  <span class="folder-label">
+                    <span class="folder-title">CSS 布局</span>
+                    <span class="folder-sub">3 张 · Grid / 容器查询 / 层叠</span>
+                  </span>
+                  <span class="folder-stack" aria-hidden="true"></span>
+                </span>
+              </button>
+
+              <button type="button" class="folder folder--2" data-goto="folder">
+                <span class="folder-tab">Electron 实践</span>
+                <span class="folder-face">
+                  <span class="folder-label">
+                    <span class="folder-title">Electron 实践</span>
+                    <span class="folder-sub">2 张 · 主进程 / 打包体积</span>
+                  </span>
+                  <span class="folder-stack" aria-hidden="true"></span>
+                </span>
+              </button>
+
+              <button type="button" class="folder folder--3" data-goto="folder">
+                <span class="folder-tab">正则表达式</span>
+                <span class="folder-face">
+                  <span class="folder-label">
+                    <span class="folder-title">正则表达式</span>
+                    <span class="folder-sub">1 张 · 回溯陷阱</span>
+                  </span>
+                  <span class="folder-stack" aria-hidden="true"></span>
+                </span>
+              </button>
+
+              <div class="loose">
+                <span class="loose-cap">散页 · 只到一级</span>
+                <div class="sheet-sm">
+                  <span class="tag1">技术笔记</span>
+                  <strong>终端快捷键备忘</strong>
+                  <span class="sheet-meta">12-18 · 未分类</span>
+                </div>
+              </div>
+              <span class="tray-note">技术笔记 · 共 12 条 · 最后归档 2026-12-23</span>
+            </div>
+          </div>
+          <p class="legend"><b>文件夹</b> = 二级标签 · <b>文件夹里的纸</b> = 三级标签对应的记录 · <b>散页</b> = 只打了一级标签的记录</p>
+        </div>
+
+        <!-- 阶段二：打开文件夹 -->
+        <div class="scene scene--folder">
+          <div class="path-chips">
+            <span class="chip">技术笔记</span><span>›</span>
+            <span class="chip is-current">CSS 布局</span>
+            <span class="chip-note">文件夹里有 3 张纸，每张纸是一种三级标签</span>
+          </div>
+          <div class="open-folder">
+            <span class="of-label">文件夹 · CSS 布局</span>
+            <span class="of-note">3 张纸 · 每张对应一个三级标签</span>
+            <div class="of-papers">
+              <button type="button" class="paper p1" data-goto="paper">
+                <span class="tab3">Grid</span>
+                <h2>Grid 自适应卡片墙</h2>
+                <p>auto-fit 与 minmax() 组合，一列代码替掉三档媒体查询。</p>
+                <span class="p-date">2026-12-22 · 3 个标签</span>
+              </button>
+              <button type="button" class="paper p2" data-goto="paper">
+                <span class="tab3">容器查询</span>
+                <h2>容器查询的三条使用准则</h2>
+                <p>先给容器命名，再让组件按自身宽度换排版。</p>
+                <span class="p-date">2026-12-19 · 3 个标签</span>
+              </button>
+              <button type="button" class="paper p3" data-goto="paper">
+                <span class="tab3">层叠上下文</span>
+                <h2>层叠上下文排查清单</h2>
+                <p>z-index 失效时，先找 transform、filter 与 isolation。</p>
+                <span class="p-date">2026-12-11 · 3 个标签</span>
+              </button>
+            </div>
+            <div class="of-front"><span>CSS 布局 · 3 张</span></div>
+          </div>
+        </div>
+
+        <!-- 阶段三：抽出纸张 -->
+        <div class="scene scene--paper">
+          <div class="paper-scene">
+            <div class="paper-left">
+              <div class="mini-folder">
+                <div class="mini-paper mp1">
+                  <span class="tab3">容器查询</span><br>
+                  容器查询的三条使用准则
+                </div>
+                <div class="mini-paper mp2">
+                  <span class="tab3">层叠上下文</span><br>
+                  层叠上下文排查清单
+                </div>
+                <div class="ghost-slot">
+                  <strong>Grid</strong>
+                  <span>已抽出 · 正在阅读</span>
+                </div>
+                <div class="mini-front"><span>CSS 布局</span></div>
+              </div>
+              <div class="index-card">
+                <h3>本文件夹索引</h3>
+                <ul>
+                  <li class="is-out">Grid 自适应卡片墙<em>已抽出</em></li>
+                  <li>容器查询的三条使用准则<em>12-19</em></li>
+                  <li>层叠上下文排查清单<em>12-11</em></li>
+                </ul>
+                <p class="mini-path">抽出位置：<b>档案柜 › 技术笔记 › CSS 布局 › Grid</b></p>
+              </div>
+            </div>
+
+            <article class="record">
+              <div class="record-top">
+                <div class="tagchain">
+                  <span>技术笔记</span><span>CSS 布局</span><span class="tag3">Grid</span>
+                </div>
+                <span class="record-id">NO. 0032</span>
+              </div>
+              <h1>Grid 自适应卡片墙</h1>
+              <p class="record-meta">2026-12-22 14:05 修改 · 本地 Markdown · 已归档</p>
+
+              <div class="md">
+                <h2>背景</h2>
+                <p>列表页的卡片墙要跟随窗口宽度变化。之前靠三档媒体查询硬切，窗口拖到一半就会留下尴尬的空列。</p>
+                <h2>做法</h2>
+                <ul>
+                  <li><code>auto-fit</code> 会折叠空列，<code>auto-fill</code> 则保留空列</li>
+                  <li>最小列宽 220px，间距统一交给 <code>gap</code></li>
+                  <li>卡片要<strong>等高对齐</strong>时，父子都设 <code>align-items: stretch</code></li>
+                </ul>
+                <pre><code>.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}</code></pre>
+                <blockquote>记得留 fallback：Safari 16 之前，<code>minmax()</code> 里的 <code>fr</code> 有解析问题。</blockquote>
+                <h2>结果</h2>
+                <p>卡片墙在 320–1440px 之间都能自动换列，样式从 42 行减到 9 行，<strong>不再需要断点</strong>。</p>
+              </div>
+
+              <div class="stamp" aria-hidden="true"><span><b>已归档</b>2026-12-22</span></div>
+
+              <footer class="record-foot">
+                <span>归档位置</span>
+                <span>档案柜 › 技术笔记 › CSS 布局 › Grid</span>
+              </footer>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+<script>
+(function(){
+  var stages=["drawer","folder","paper"];
+  var body=document.body;
+  function setStage(s,push){
+    if(stages.indexOf(s)<0) s="drawer";
+    body.dataset.stage=s;
+    if(push && location.hash!=="#"+s) history.replaceState(null,"","#"+s);
+  }
+  document.addEventListener("click",function(e){
+    var t=e.target.closest("[data-goto]");
+    if(!t) return;
+    setStage(t.dataset.goto,true);
+  });
+  document.addEventListener("keydown",function(e){
+    var i=stages.indexOf(body.dataset.stage);
+    if(e.key==="ArrowRight") setStage(stages[Math.min(i+1,2)],true);
+    if(e.key==="ArrowLeft"||e.key==="Escape") setStage(stages[Math.max(i-1,0)],true);
+  });
+  window.addEventListener("hashchange",function(){setStage(location.hash.slice(1),false);});
+  setStage(location.hash.slice(1)||"drawer",false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>快速标签归档 · 3D 档案柜 V2</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden;background:#dfece4;
+    font-family:"PingFang SC","Hiragino Sans GB","Helvetica Neue",sans-serif;color:#2f453d}
+  #app{position:fixed;inset:0}
+  canvas{display:block}
+  .grade{
+    position:fixed;inset:0;pointer-events:none;mix-blend-mode:soft-light;opacity:.4;
+    background:linear-gradient(135deg,#9fe0d8 0%,#e8f4e4 48%,#ffe4b5 100%);
+  }
+  .vignette{
+    position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(76% 66% at 50% 44%,transparent 38%,rgba(34,58,48,.3) 100%);
+  }
+  .hud{
+    position:fixed;left:26px;top:24px;display:flex;align-items:center;gap:12px;
+    padding:10px 16px 10px 12px;border-radius:10px;
+    background:linear-gradient(180deg,rgba(255,250,235,.86),rgba(244,233,208,.78));
+    border:1px solid rgba(120,100,60,.2);
+    box-shadow:0 8px 22px rgba(50,70,55,.16),inset 0 1px 0 rgba(255,255,255,.9);
+    backdrop-filter:blur(6px);
+  }
+  .hud .eye{
+    width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:15px;color:#0e4c45;
+    background:radial-gradient(circle at 32% 26%,#c9fff4,#4fb8a8 55%,#2b887b);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 2px 5px rgba(20,80,70,.3),0 0 12px rgba(95,224,205,.4);
+  }
+  .hud b{display:block;font-size:15px;letter-spacing:.14em;font-family:"Songti SC",serif}
+  .hud small{display:block;margin-top:2px;font-size:9.5px;letter-spacing:.16em;color:#8a8f6e}
+  .hint{
+    position:fixed;right:26px;bottom:22px;font-size:10.5px;letter-spacing:.12em;color:#5f6f5c;
+    padding:7px 14px;border-radius:20px;
+    background:rgba(250,243,224,.8);border:1px solid rgba(120,100,60,.2);
+    box-shadow:0 4px 12px rgba(50,70,55,.14);backdrop-filter:blur(4px);
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="grade"></div>
+<div class="vignette"></div>
+<div class="hud">
+  <span class="eye" aria-hidden="true">◈</span>
+  <div><b>档 案 柜</b><small>6 个抽屉 · 一级标签</small></div>
+</div>
+<div class="hint">拖动旋转 · 滚轮缩放</div>
+
+<script src="lib/three.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  var app = document.getElementById("app");
+  var W = window.innerWidth, H = window.innerHeight;
+
+  var renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(W, H);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  if ("outputColorSpace" in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
+  app.appendChild(renderer.domElement);
+
+  var scene = new THREE.Scene();
+
+  function makeCanvas(w,h,paint){
+    var c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    paint(c.getContext("2d"), w, h);
+    return c;
+  }
+
+  /* ---------- 背景：柔和的天空 - 草原色调 ---------- */
+  var bgTex = new THREE.CanvasTexture(makeCanvas(1024,1024,function(ctx,w,h){
+    var g = ctx.createLinearGradient(0,0,w*0.3,h);
+    g.addColorStop(0,"#e9f8f4");
+    g.addColorStop(0.4,"#dff0e7");
+    g.addColorStop(0.72,"#ecebd5");
+    g.addColorStop(1,"#cfbd94");
+    ctx.fillStyle = g; ctx.fillRect(0,0,w,h);
+    var warm = ctx.createRadialGradient(w*0.16,h*0.12,10,w*0.16,h*0.12,w*0.62);
+    warm.addColorStop(0,"rgba(255,248,206,.8)");
+    warm.addColorStop(1,"rgba(255,248,206,0)");
+    ctx.fillStyle = warm; ctx.fillRect(0,0,w,h);
+    var cool = ctx.createRadialGradient(w*0.92,h*0.04,10,w*0.92,h*0.04,w*0.5);
+    cool.addColorStop(0,"rgba(150,222,235,.5)");
+    cool.addColorStop(1,"rgba(150,222,235,0)");
+    ctx.fillStyle = cool; ctx.fillRect(0,0,w,h);
+  }));
+  if ("colorSpace" in bgTex) bgTex.colorSpace = THREE.SRGBColorSpace;
+  scene.background = bgTex;
+  scene.fog = new THREE.Fog(0xd7e7dc, 10, 26);
+
+  /* ---------- 相机 ---------- */
+  var camera = new THREE.PerspectiveCamera(32, W/H, 0.1, 80);
+  var target = new THREE.Vector3(0, 1.18, 0);
+  var yaw = 0.6, pitch = 0.33, dist = 4.35;
+
+  function placeCamera(){
+    var cp = Math.cos(pitch), sp = Math.sin(pitch);
+    camera.position.set(
+      target.x + dist*cp*Math.sin(yaw),
+      target.y + dist*sp,
+      target.z + dist*cp*Math.cos(yaw)
+    );
+    camera.lookAt(target);
+  }
+
+  /* ---------- 光照：柔和环境光 + 暖主光 + 冷补光 ---------- */
+  scene.add(new THREE.HemisphereLight(0xdaf4ff, 0xb59a6a, 0.95));
+
+  var key = new THREE.DirectionalLight(0xffe8c2, 2.0);
+  key.position.set(3.4, 5.6, 4.2);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.camera.left = -2.6;
+  key.shadow.camera.right = 2.6;
+  key.shadow.camera.top = 3.4;
+  key.shadow.camera.bottom = -0.4;
+  key.shadow.camera.near = 1;
+  key.shadow.camera.far = 16;
+  key.shadow.bias = -0.0004;
+  key.shadow.normalBias = 0.012;
+  key.shadow.radius = 6;
+  scene.add(key);
+
+  var fill = new THREE.DirectionalLight(0xbfe4f2, 0.6);
+  fill.position.set(-4.6, 2.6, 3.2);
+  scene.add(fill);
+
+  var rim = new THREE.DirectionalLight(0x9ff0dc, 0.7);
+  rim.position.set(-1.4, 2.8, -4.4);
+  scene.add(rim);
+
+  var frontSoft = new THREE.PointLight(0xfff1d2, 0.5, 4.5, 2);
+  frontSoft.position.set(0.4, 1.1, 1.9);
+  scene.add(frontSoft);
+
+  /* ---------- 纹理 ---------- */
+  function woodTexture(){
+    var c = makeCanvas(1024, 1024, function(ctx,w,h){
+      // 温润蜂蜜木底色，四周略深（做旧）
+      var base = ctx.createLinearGradient(0,0,w*0.2,h);
+      base.addColorStop(0,"#b8884f");
+      base.addColorStop(0.5,"#ae7c43");
+      base.addColorStop(1,"#96652f");
+      ctx.fillStyle = base; ctx.fillRect(0,0,w,h);
+
+      var edge = ctx.createRadialGradient(w/2,h/2,h*0.2,w/2,h/2,h*0.78);
+      edge.addColorStop(0,"rgba(60,36,14,0)");
+      edge.addColorStop(1,"rgba(60,36,14,.34)");
+      ctx.fillStyle = edge; ctx.fillRect(0,0,w,h);
+
+      // 木纹
+      ctx.lineCap = "round";
+      for (var i=0;i<520;i++){
+        var y = Math.random()*h;
+        var amp = 2 + Math.random()*7;
+        var freq = 0.0026 + Math.random()*0.005;
+        var alpha = 0.03 + Math.random()*0.08;
+        ctx.strokeStyle = "rgba(" + (74+Math.random()*36).toFixed(0) + "," +
+          (50+Math.random()*26).toFixed(0) + "," + (24+Math.random()*16).toFixed(0) + "," + alpha + ")";
+        ctx.lineWidth = 0.6 + Math.random()*1.6;
+        ctx.beginPath();
+        for (var x=0;x<=w;x+=10){
+          var yy = y + Math.sin(x*freq + y*0.01)*amp;
+          if (x===0) ctx.moveTo(x,yy); else ctx.lineTo(x,yy);
+        }
+        ctx.stroke();
+      }
+      // 做旧：浅色磨痕
+      for (var s=0;s<26;s++){
+        ctx.strokeStyle = "rgba(228,196,146," + (0.04+Math.random()*0.10) + ")";
+        ctx.lineWidth = 0.8 + Math.random()*2;
+        var sx = Math.random()*w, sy = Math.random()*h;
+        ctx.beginPath();
+        ctx.moveTo(sx,sy);
+        ctx.lineTo(sx + (Math.random()-0.5)*160, sy + (Math.random()-0.5)*22);
+        ctx.stroke();
+      }
+      // 细碎磕碰
+      for (var d=0;d<90;d++){
+        ctx.fillStyle = "rgba(70,44,18," + (0.03+Math.random()*0.07) + ")";
+        ctx.fillRect(Math.random()*w, Math.random()*h, 2+Math.random()*5, 1+Math.random()*2);
+      }
+    });
+    var t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    if ("colorSpace" in t) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+
+  function paperTexture(){
+    var c = makeCanvas(512, 512, function(ctx,w,h){
+      ctx.fillStyle = "#f8efdb"; ctx.fillRect(0,0,w,h);
+      for (var i=0;i<7000;i++){
+        ctx.fillStyle = "rgba(140,120,80," + (Math.random()*0.045) + ")";
+        ctx.fillRect(Math.random()*w, Math.random()*h, 1.4, 1.4);
+      }
+      ctx.strokeStyle = "rgba(120,140,150,.09)";
+      for (var y=24;y<h;y+=26){
+        ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke();
+      }
+    });
+    var t = new THREE.CanvasTexture(c);
+    if ("colorSpace" in t) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+
+  function labelTexture(name, glow){
+    var c = makeCanvas(512, 128, function(ctx,w,h){
+      var bg = ctx.createLinearGradient(0,0,0,h);
+      if (glow){
+        bg.addColorStop(0,"#8ee8d8"); bg.addColorStop(0.55,"#3f9c8e"); bg.addColorStop(1,"#26766c");
+      } else {
+        bg.addColorStop(0,"#f6efdc"); bg.addColorStop(0.6,"#efe4c9"); bg.addColorStop(1,"#e3d3b0");
+      }
+      ctx.fillStyle = bg; ctx.fillRect(0,0,w,h);
+      ctx.strokeStyle = glow ? "rgba(220,255,248,.9)" : "rgba(120,90,50,.4)";
+      ctx.lineWidth = 3; ctx.strokeRect(3,3,w-6,h-6);
+      ctx.textBaseline = "middle";
+      ctx.font = '600 66px "Songti SC","PingFang SC",serif';
+      ctx.fillStyle = glow ? "#f4fffb" : "#41341f";
+      var tw = ctx.measureText(name).width;
+      ctx.fillText(name, (w - tw)/2, h/2 + 2);
+    });
+    var t = new THREE.CanvasTexture(c);
+    t.anisotropy = 8;
+    if ("colorSpace" in t) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+
+  /* 地板：浅橡木条 */
+  var floorTex = new THREE.CanvasTexture(makeCanvas(1024,1024,function(ctx,w,h){
+    ctx.fillStyle = "#cbb589"; ctx.fillRect(0,0,w,h);
+    var plank = 128;
+    for (var y=0;y<h;y+=plank){
+      var off = ((y/plank)%2) ? 180 : 0;
+      for (var x=-off;x<w;x+=340){
+        var g = ctx.createLinearGradient(x,0,x+340,0);
+        g.addColorStop(0,"rgba(150,120,75,.18)");
+        g.addColorStop(0.35,"rgba(255,240,205,.10)");
+        g.addColorStop(1,"rgba(120,92,52,.16)");
+        ctx.fillStyle = g; ctx.fillRect(x,y,340,plank);
+        ctx.strokeStyle = "rgba(105,80,45,.35)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x,y,340,plank);
+      }
+    }
+    for (var i=0;i<400;i++){
+      ctx.strokeStyle = "rgba(120,92,54," + (0.03+Math.random()*0.06) + ")";
+      ctx.lineWidth = 1;
+      var yy = Math.random()*h;
+      ctx.beginPath(); ctx.moveTo(Math.random()*w, yy); ctx.lineTo(Math.random()*w, yy+2); ctx.stroke();
+    }
+  }));
+  if ("colorSpace" in floorTex) floorTex.colorSpace = THREE.SRGBColorSpace;
+  floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+  floorTex.repeat.set(3,3);
+  floorTex.anisotropy = 8;
+
+  var wallTex = new THREE.CanvasTexture(makeCanvas(512,512,function(ctx,w,h){
+    var g = ctx.createLinearGradient(0,0,0,h);
+    g.addColorStop(0,"#e7f4ef");
+    g.addColorStop(0.6,"#dfe9da");
+    g.addColorStop(1,"#c9d3ba");
+    ctx.fillStyle = g; ctx.fillRect(0,0,w,h);
+    var glow = ctx.createRadialGradient(w*0.22,h*0.22,10,w*0.22,h*0.22,w*0.7);
+    glow.addColorStop(0,"rgba(255,250,214,.6)");
+    glow.addColorStop(1,"rgba(255,250,214,0)");
+    ctx.fillStyle = glow; ctx.fillRect(0,0,w,h);
+  }));
+  if ("colorSpace" in wallTex) wallTex.colorSpace = THREE.SRGBColorSpace;
+
+  /* 接触阴影 */
+  var aoTex = new THREE.CanvasTexture(makeCanvas(256,256,function(ctx,w,h){
+    var g = ctx.createRadialGradient(w/2,h/2,8,w/2,h/2,w/2);
+    g.addColorStop(0,"rgba(26,38,28,.62)");
+    g.addColorStop(0.5,"rgba(26,38,28,.28)");
+    g.addColorStop(1,"rgba(26,38,28,0)");
+    ctx.fillStyle = g; ctx.fillRect(0,0,w,h);
+  }));
+
+  /* ---------- 材质 ---------- */
+  var texWood = woodTexture();
+  var texPaper = paperTexture();
+  var matWood = new THREE.MeshStandardMaterial({map:texWood, roughness:0.56, metalness:0.03});
+  var matWoodEdge = new THREE.MeshStandardMaterial({map:texWood, color:0xd8b183, roughness:0.5, metalness:0.03});
+  var matWoodInner = new THREE.MeshStandardMaterial({map:texWood, color:0xc39a64, roughness:0.72, metalness:0.0});
+  var matLeg = new THREE.MeshStandardMaterial({map:texWood, color:0x7a5731, roughness:0.62, metalness:0.02});
+  var matBrass = new THREE.MeshStandardMaterial({color:0xd3b273, metalness:0.7, roughness:0.4});
+  var matPaper = new THREE.MeshStandardMaterial({map:texPaper, color:0xf7eeda, roughness:0.95});
+  var matPaperEdge = new THREE.MeshStandardMaterial({map:texPaper, color:0xdccdae, roughness:0.97});
+  var matTeal = new THREE.MeshStandardMaterial({color:0x2f8f82, roughness:0.5, metalness:0.05});
+
+  /* ---------- 场景 ---------- */
+  var floor = new THREE.Mesh(new THREE.PlaneGeometry(20,16),
+    new THREE.MeshStandardMaterial({map:floorTex, roughness:0.92, metalness:0}));
+  floor.rotation.x = -Math.PI/2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  var wall = new THREE.Mesh(new THREE.PlaneGeometry(24,12),
+    new THREE.MeshStandardMaterial({map:wallTex, roughness:1, metalness:0}));
+  wall.position.set(-0.4, 5.4, -2.2);
+  wall.receiveShadow = true;
+  scene.add(wall);
+
+  var ao = new THREE.Mesh(new THREE.PlaneGeometry(1.9,1.15),
+    new THREE.MeshBasicMaterial({map:aoTex, transparent:true, opacity:0.9, depthWrite:false}));
+  ao.rotation.x = -Math.PI/2;
+  ao.position.set(0, 0.003, 0.06);
+  scene.add(ao);
+
+  /* ---------- 柜体（参考：窄高药柜） ---------- */
+  var cabinet = new THREE.Group();
+  scene.add(cabinet);
+
+  var CW = 0.94;     // 宽
+  var CH = 1.92;     // 柜身净高
+  var CD = 0.6;      // 深
+  var LEG = 0.2;     // 腿高
+  var SIDE = 0.035;
+
+  function addBox(w,h,d,mat,x,y,z,parent,cast){
+    var m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
+    m.position.set(x,y,z);
+    m.castShadow = cast !== false;
+    m.receiveShadow = true;
+    (parent || cabinet).add(m);
+    return m;
+  }
+
+  // 四条略外撇的腿
+  var legGeo = new THREE.CylinderGeometry(0.026, 0.017, LEG, 14);
+  [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(function(s){
+    var leg = new THREE.Mesh(legGeo, matLeg);
+    leg.position.set(s[0]*(CW/2-0.09), LEG/2, s[1]*(CD/2-0.09));
+    leg.rotation.z = -s[0]*0.045;
+    leg.rotation.x = s[1]*0.045;
+    leg.castShadow = true;
+    cabinet.add(leg);
+  });
+
+  // 柜体侧板 / 顶 / 底 / 背
+  addBox(SIDE, CH, CD, matWood, -CW/2+SIDE/2, LEG+CH/2, 0);
+  addBox(SIDE, CH, CD, matWood,  CW/2-SIDE/2, LEG+CH/2, 0);
+  addBox(CW+0.06, 0.045, CD+0.07, matWoodEdge, 0, LEG+CH-0.02, 0.01);
+  addBox(CW-0.1, 0.035, CD-0.02, matWoodInner, 0, LEG+0.02, 0);
+  addBox(CW-SIDE*2, CH, 0.018, matWoodInner, 0, LEG+CH/2, -CD/2+0.012);
+
+  // 顶沿青色细线（旷野之息式点缀）
+  addBox(CW+0.062, 0.012, 0.012, matTeal, 0, LEG+CH-0.047, CD/2+0.028);
+
+  /* ---------- 抽屉 ---------- */
+  var names  = ["技术笔记","阅读摘录","工作记录","生活随记","灵感碎片","待归档"];
+  var counts = ["12","8","6","3","4","2"];
+  var drawerH = 0.272;
+  var gap = 0.013;
+  var stackH = 6*drawerH + 5*gap;
+  var topEdge = LEG + CH - 0.05 - (CH - 0.1 - stackH)/2;
+
+  var drawers = [];
+  var OPEN_INDEX = 2;
+
+  for (var i=0;i<6;i++){
+    var g = new THREE.Group();
+    var yBase = topEdge - drawerH/2 - i*(drawerH+gap);
+    g.position.set(0, yBase, 0);
+    cabinet.add(g);
+
+    var frW = CW - SIDE*2 - 0.012;
+    var frontZ = CD/2 - 0.014;
+
+    // 面板（略做旧，带窄边框凹槽）
+    var front = addBox(frW, drawerH, 0.03, matWood, 0, 0, frontZ, g);
+    front.material = matWood;
+    var inset = addBox(frW-0.026, drawerH-0.026, 0.006, matWoodInner, 0, 0, frontZ+0.014, g, false);
+    inset.material = matWood;
+    var panel = addBox(frW-0.07, drawerH-0.06, 0.01, matWood, 0, 0, frontZ+0.02, g);
+    panel.material = matWoodEdge;
+
+    // 铜质铭牌框 + 纸标签
+    var frame = addBox(0.46, 0.112, 0.008, matBrass, 0, 0.048, frontZ+0.03, g, false);
+    var labelTex = labelTexture(names[i], i===OPEN_INDEX);
+    var labelMat = new THREE.MeshStandardMaterial({map:labelTex, roughness:0.66, metalness:0.02,
+      emissive: new THREE.Color(0x2f8f82), emissiveIntensity: i===OPEN_INDEX ? 0.3 : 0.02});
+    var label = new THREE.Mesh(new THREE.PlaneGeometry(0.43, 0.098), labelMat);
+    label.position.set(0, 0.048, frontZ+0.035);
+    g.add(label);
+
+    // 铜丝拉手
+    var handle = new THREE.Group();
+    handle.position.set(0, -0.082, frontZ+0.02);
+    var bar = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.24, 14), matBrass);
+    bar.rotation.z = Math.PI/2;
+    bar.position.z = 0.045;
+    bar.castShadow = true;
+    handle.add(bar);
+    [-0.095, 0.095].forEach(function(x){
+      var stand = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.009, 0.05, 12), matBrass);
+      stand.rotation.x = Math.PI/2;
+      stand.position.set(x, 0, 0.02);
+      stand.castShadow = true;
+      handle.add(stand);
+    });
+    g.add(handle);
+
+    // 抽屉盒 + 纸叠
+    var boxGroup = new THREE.Group();
+    boxGroup.position.set(0, 0, frontZ - 0.016);
+    g.add(boxGroup);
+    var bW = frW - 0.05, bH = 0.155, bD = 0.48;
+    addBox(0.012, bH, bD, matWoodInner, -bW/2, -drawerH/2+0.095, -bD/2, boxGroup);
+    addBox(0.012, bH, bD, matWoodInner,  bW/2, -drawerH/2+0.095, -bD/2, boxGroup);
+    addBox(bW, bH, 0.012, matWoodInner, 0, -drawerH/2+0.095, -bD, boxGroup);
+    addBox(bW, 0.012, bD, matWoodInner, 0, -drawerH/2+0.02, -bD/2, boxGroup);
+
+    var paperCount = 13 + (i%3)*2;
+    for (var p=0;p<paperCount;p++){
+      var sW = bW - 0.06 - Math.random()*0.03;
+      var sD = bD - 0.08 - Math.random()*0.02;
+      var sheet = new THREE.Mesh(new THREE.BoxGeometry(sW, 0.0032, sD),
+        (p % 2 === 0) ? matPaper : matPaperEdge);
+      sheet.position.set((Math.random()-0.5)*0.04, -drawerH/2 + 0.04 + p*0.0095,
+        -bD/2 + 0.04 + (Math.random()-0.5)*0.045);
+      sheet.rotation.y = (Math.random()-0.5)*0.05;
+      sheet.castShadow = true; sheet.receiveShadow = true;
+      boxGroup.add(sheet);
+    }
+
+    drawers.push({group:g, i:i, baseY:yBase});
+  }
+
+  // 第三只抽屉微微拉开
+  var openDrawer = drawers[OPEN_INDEX];
+  openDrawer.group.position.z = 0.55;
+
+  // 拉开抽屉内部补光，让纸叠与内壁可见
+  var innerWarm = new THREE.PointLight(0xffe3b2, 1.0, 1.2, 2);
+  innerWarm.position.set(0.06, openDrawer.baseY + 0.1, 0.46);
+  cabinet.add(innerWarm);
+  var innerTeal = new THREE.PointLight(0x7fe6d4, 0.65, 1.1, 2);
+  innerTeal.position.set(-0.12, openDrawer.baseY + 0.04, 0.5);
+  cabinet.add(innerTeal);
+  var innerFront = new THREE.PointLight(0xfff2d8, 0.35, 1.3, 2);
+  innerFront.position.set(0, openDrawer.baseY + 0.3, 0.68);
+  cabinet.add(innerFront);
+
+  /* ---------- 空气尘埃 ---------- */
+  var dustGeo = new THREE.BufferGeometry();
+  var dustCount = 70, pos = new Float32Array(dustCount*3);
+  for (var d=0;d<dustCount;d++){
+    pos[d*3]   = (Math.random()-0.5)*4.2;
+    pos[d*3+1] = Math.random()*2.6 + 0.3;
+    pos[d*3+2] = (Math.random()-0.5)*3.2;
+  }
+  dustGeo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  var dustTex = new THREE.CanvasTexture(makeCanvas(64,64,function(ctx,w,h){
+    var g = ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);
+    g.addColorStop(0,"rgba(255,248,220,.9)");
+    g.addColorStop(1,"rgba(255,248,220,0)");
+    ctx.fillStyle = g; ctx.fillRect(0,0,w,h);
+  }));
+  var dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
+    size:0.035, map:dustTex, transparent:true, opacity:0.55, depthWrite:false,
+    blending:THREE.AdditiveBlending, color:0xfff2cf
+  }));
+  scene.add(dust);
+
+  /* ---------- 交互 ---------- */
+  var dragging = false, lastX = 0, lastY = 0, idleAt = 0;
+  var startYaw = yaw, startPitch = pitch;
+
+  function onDown(e){ dragging = true; lastX = e.clientX; lastY = e.clientY;
+    idleAt = performance.now() + 5000; renderer.domElement.style.cursor = "grabbing"; }
+  function onMove(e){
+    if (!dragging) return;
+    yaw -= (e.clientX - lastX) * 0.006;
+    pitch += (e.clientY - lastY) * 0.004;
+    pitch = Math.max(-0.02, Math.min(0.42, pitch));
+    lastX = e.clientX; lastY = e.clientY;
+    idleAt = performance.now() + 5000;
+  }
+  function onUp(){ dragging = false; renderer.domElement.style.cursor = "grab"; }
+
+  renderer.domElement.style.cursor = "grab";
+  renderer.domElement.addEventListener("pointerdown", onDown);
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+  renderer.domElement.addEventListener("wheel", function(e){
+    e.preventDefault();
+    dist = Math.max(2.8, Math.min(6.2, dist + e.deltaY * 0.0016));
+    idleAt = performance.now() + 5000;
+  }, {passive:false});
+
+  window.addEventListener("resize", function(){
+    W = window.innerWidth; H = window.innerHeight;
+    camera.aspect = W/H;
+    camera.updateProjectionMatrix();
+    renderer.setSize(W, H);
+  });
+
+  var clock = new THREE.Clock();
+  function tick(){
+    var t = clock.getElapsedTime();
+    if (!dragging && performance.now() > idleAt){
+      yaw = startYaw + Math.sin(t*0.2) * 0.055;
+      pitch = startPitch + Math.sin(t*0.15+1.1) * 0.008;
+    }
+    dust.position.y = Math.sin(t*0.18) * 0.03;
+    placeCamera();
+    renderer.render(scene, camera);
+    requestAnimationFrame(tick);
+  }
+  placeCamera();
+  tick();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>快速标签归档 · 像素场景 / 新拟态</title>
+<style>
+  :root{
+    --bg:#e8ebf0;
+    --sh-dark:rgba(163,177,198,.62);
+    --sh-light:rgba(255,255,255,.95);
+    --raised:9px 9px 18px var(--sh-dark),-9px -9px 18px var(--sh-light);
+    --raised-sm:5px 5px 10px var(--sh-dark),-5px -5px 10px var(--sh-light);
+    --inset:inset 6px 6px 12px var(--sh-dark),inset -6px -6px 12px var(--sh-light);
+    --inset-sm:inset 3px 3px 7px var(--sh-dark),inset -3px -3px 7px var(--sh-light);
+    --ink:#3f4a5c;
+    --ink-2:#55617a;
+    --muted:#7e8aa0;
+    --accent:#4a5f83;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;overflow:hidden;background:var(--bg);color:var(--ink);
+    font-family:"PingFang SC","Hiragino Sans GB","Helvetica Neue",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+  button:focus-visible{outline:2px solid #8fa3c4;outline-offset:3px}
+  .hidden{display:none !important}
+
+  /* ---------------- 像素场景 ---------------- */
+  .scene{position:fixed;inset:0;background:#2c4a46;overflow:hidden}
+  .scene img{width:100%;height:100%;object-fit:cover;display:block;image-rendering:pixelated}
+  .pixel-toggle{
+    position:absolute;left:18.6%;top:13.4%;width:15.4%;min-width:210px;
+    padding:10px 12px 12px;font-family:"SFMono-Regular",Consolas,monospace;
+    font-size:15px;letter-spacing:.14em;color:#2b1a0e;font-weight:700;
+    background:#d3a86a;
+    border:4px solid #4a2f1d;
+    box-shadow:0 0 0 4px #2b1a0e, 0 10px 0 rgba(24,15,8,.45);
+    image-rendering:pixelated;
+    transition:transform .12s steps(2),box-shadow .12s steps(2);
+  }
+  .pixel-toggle::before,.pixel-toggle::after{
+    content:"";position:absolute;width:6px;height:6px;background:#2b1a0e;
+    top:6px;
+  }
+  .pixel-toggle::before{left:6px}
+  .pixel-toggle::after{right:6px}
+  .pixel-toggle:hover{transform:translateY(-2px);box-shadow:0 0 0 4px #2b1a0e, 0 13px 0 rgba(24,15,8,.45)}
+  .pixel-toggle:active{transform:translateY(3px);box-shadow:0 0 0 4px #2b1a0e, 0 5px 0 rgba(24,15,8,.45)}
+  .pixel-toggle small{display:block;font-size:10px;letter-spacing:.2em;color:#5a3d22;margin-top:3px}
+  .scene-hint{
+    position:absolute;right:26px;bottom:22px;padding:8px 14px;
+    font-family:"SFMono-Regular",Consolas,monospace;font-size:12px;letter-spacing:.16em;
+    color:#f2e6c8;background:rgba(30,44,40,.72);border:3px solid #141d1a;
+  }
+
+  /* ---------------- 新拟态 ---------------- */
+  .neu{
+    height:100%;display:grid;grid-template-rows:84px 1fr;
+    background:var(--bg);
+  }
+  .topbar{
+    display:flex;align-items:center;gap:16px;padding:0 28px;
+  }
+  .brand{display:flex;align-items:center;gap:12px;padding-right:8px;flex:0 0 auto}
+  .brand-dot{
+    width:34px;height:34px;border-radius:12px;box-shadow:var(--raised-sm);
+    display:grid;place-items:center;font-size:15px;color:var(--ink-2);
+  }
+  .brand h1{margin:0;font-size:15px;letter-spacing:.04em;font-weight:600}
+  .brand p{margin:2px 0 0;font-size:10.5px;letter-spacing:.08em;color:var(--muted)}
+  .search{
+    flex:0 1 340px;height:44px;border-radius:15px;box-shadow:var(--inset);
+    display:flex;align-items:center;gap:10px;padding:0 16px;
+  }
+  .search span{font-size:13px;color:var(--muted)}
+  .search input{
+    border:0;background:none;outline:none;flex:1;height:100%;
+    font:inherit;font-size:13px;color:var(--ink-2);
+  }
+  .search input::placeholder{color:#9aa6b8}
+  .spacer{flex:1}
+  .actions{display:flex;gap:10px;flex-wrap:nowrap}
+  .btn{
+    height:40px;padding:0 16px;border-radius:13px;background:var(--bg);
+    box-shadow:var(--raised-sm);font-size:12.5px;color:var(--ink-2);
+    display:inline-flex;align-items:center;gap:7px;
+    transition:box-shadow .18s ease,color .18s ease;
+  }
+  .btn:hover{color:var(--ink);box-shadow:6px 6px 12px var(--sh-dark),-6px -6px 12px var(--sh-light)}
+  .btn:active{box-shadow:var(--inset-sm)}
+  .btn.primary{color:#43587c}
+  .btn.ghost{color:var(--muted);height:38px;font-size:11.5px}
+
+  .workspace{
+    display:grid;grid-template-columns:320px 436px minmax(0,1fr);
+    gap:22px;padding:0 28px 26px;min-height:0;
+  }
+  .panel{
+    border-radius:26px;background:var(--bg);box-shadow:var(--raised);
+    min-height:0;display:flex;flex-direction:column;padding:18px 16px;
+  }
+  .panel-head{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:4px 8px 12px;flex:0 0 auto;
+  }
+  .panel-head h2{margin:0;font-size:11px;letter-spacing:.16em;color:var(--muted);font-weight:600}
+  .panel-head .hint{font-size:10.5px;color:#9aa6b8;letter-spacing:.04em}
+  .scroll{overflow:auto;min-height:0;padding-right:2px}
+  .scroll::-webkit-scrollbar{width:8px}
+  .scroll::-webkit-scrollbar-thumb{background:#d3d9e3;border-radius:8px}
+
+  /* 标签树 */
+  .all-node{margin:0 4px 12px}
+  .node{
+    display:flex;align-items:center;gap:8px;height:40px;border-radius:14px;
+    padding:0 10px 0 calc(8px + var(--d,0) * 15px);margin:0 4px 9px;
+    background:var(--bg);box-shadow:var(--raised-sm);color:var(--ink-2);
+    font-size:12.5px;cursor:pointer;user-select:none;
+    transition:box-shadow .18s ease,color .18s ease;
+  }
+  .node:hover{color:var(--ink);box-shadow:6px 6px 12px var(--sh-dark),-6px -6px 12px var(--sh-light)}
+  .node .caret{
+    width:18px;height:18px;flex:0 0 18px;border-radius:6px;
+    display:grid;place-items:center;font-size:9px;color:var(--muted);
+    box-shadow:var(--inset-sm);background:var(--bg);
+  }
+  .node .caret.empty{box-shadow:none;opacity:.35}
+  .node .name{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .node .count{
+    font-size:10px;color:var(--muted);padding:1px 8px;border-radius:20px;
+    box-shadow:var(--inset-sm);font-variant-numeric:tabular-nums;
+  }
+  .node.active{
+    box-shadow:var(--inset);color:#43587c;font-weight:600;
+  }
+  .node.active .count{color:#5a6f92}
+  .node.d0{font-size:13px;height:42px}
+  .node.d2{font-size:12px;height:37px;opacity:.95}
+  .children.collapsed{display:none}
+  .children{margin-left:10px}
+  .tree-tip{
+    margin:14px 8px 0;padding:12px 14px;border-radius:16px;box-shadow:var(--inset-sm);
+    font-size:10.5px;line-height:1.9;color:var(--muted);
+  }
+
+  /* 记录列表 */
+  .rec{
+    border-radius:18px;padding:13px 15px 12px;margin:0 2px 12px;
+    background:var(--bg);box-shadow:var(--raised-sm);cursor:pointer;
+    transition:box-shadow .18s ease,transform .18s ease;
+  }
+  .rec:hover{box-shadow:6px 6px 12px var(--sh-dark),-6px -6px 12px var(--sh-light)}
+  .rec.active{box-shadow:var(--inset)}
+  .rec .row1{display:flex;align-items:baseline;gap:8px}
+  .rec h3{margin:0;font-size:13.5px;font-weight:600;color:var(--ink);flex:1;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rec time{font-size:10px;color:#9aa6b8;font-variant-numeric:tabular-nums}
+  .rec p{margin:6px 0 9px;font-size:11.5px;line-height:1.65;color:var(--muted);
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .rec .tags{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{
+    font-size:9.5px;letter-spacing:.02em;color:#6c7890;padding:2px 9px;border-radius:20px;
+    box-shadow:var(--inset-sm);background:var(--bg);white-space:nowrap;
+  }
+  .chip.deep{color:#5a6f92}
+  .empty-list{padding:40px 10px;text-align:center;font-size:12px;color:#9aa6b8;line-height:2}
+
+  /* 详情 */
+  .detail-head{display:flex;align-items:flex-start;gap:16px;padding:6px 10px 14px;flex:0 0 auto}
+  .detail-head h2{margin:0 0 7px;font-size:21px;letter-spacing:.01em;color:var(--ink)}
+  .detail-head .meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .detail-head time{font-size:10.5px;color:#9aa6b8;margin-left:2px}
+  .detail-body{
+    flex:1;min-height:0;overflow:auto;border-radius:20px;box-shadow:var(--inset);
+    padding:26px 30px 34px;font-size:13.5px;line-height:1.95;color:#4c586d;
+  }
+  .detail-body::-webkit-scrollbar{width:8px}
+  .detail-body::-webkit-scrollbar-thumb{background:#d3d9e3;border-radius:8px}
+  .detail-body h2{
+    font-size:15px;color:#3f4a5c;margin:4px 0 10px;letter-spacing:.02em;
+  }
+  .detail-body h2 + p{margin-top:0}
+  .detail-body p{margin:0 0 14px}
+  .detail-body strong{color:#39445a;font-weight:700}
+  .detail-body ul,.detail-body ol{margin:0 0 16px;padding-left:19px}
+  .detail-body li{margin:4px 0}
+  .detail-body li::marker{color:#93a1b8}
+  .detail-body code{
+    font-family:"SFMono-Regular",Consolas,monospace;font-size:11.5px;
+    padding:1px 6px;border-radius:7px;box-shadow:var(--inset-sm);
+    color:#52617d;background:var(--bg);
+  }
+  .detail-body pre{
+    margin:0 0 16px;padding:15px 17px;border-radius:14px;box-shadow:var(--inset-sm);
+    background:var(--bg);overflow:auto;
+  }
+  .detail-body pre code{padding:0;box-shadow:none;background:none;line-height:1.85;font-size:11.5px;color:#4d5c76}
+  .detail-body blockquote{
+    margin:0 0 16px;padding:12px 16px;border-radius:12px;box-shadow:var(--inset-sm);
+    font-size:12px;color:#6b7890;line-height:1.85;
+  }
+  .detail-body blockquote p:last-child{margin:0}
+  .detail-foot{
+    flex:0 0 auto;display:flex;justify-content:space-between;align-items:center;
+    padding:14px 8px 2px;font-size:10px;letter-spacing:.12em;color:#9aa6b8;
+  }
+
+  /* toast */
+  .toast{
+    position:fixed;left:50%;bottom:34px;transform:translate(-50%,14px);
+    padding:13px 22px;border-radius:16px;background:var(--bg);
+    box-shadow:var(--raised-sm);font-size:12px;color:var(--ink-2);
+    opacity:0;pointer-events:none;transition:opacity .22s ease,transform .22s ease;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+
+<!-- ================= 像素场景 ================= -->
+<div class="scene" id="sceneView">
+  <img src="shots/preview-9-scene1-simple.png" alt="像素场景：档案柜与书桌">
+  <button class="pixel-toggle" id="toNeu">
+    切换视图 ▸
+    <small>新 拟 态 界 面</small>
+  </button>
+  <div class="scene-hint">柜顶按钮 ↖ 切换新拟态</div>
+</div>
+
+<!-- ================= 新拟态界面 ================= -->
+<div class="neu hidden" id="neuView">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot">▤</div>
+      <div>
+        <h1>快速标签归档</h1>
+        <p>全部数据 · 6 条示例记录</p>
+      </div>
+    </div>
+    <div class="search">
+      <span>⌕</span>
+      <input id="search" placeholder="搜索记录标题、正文或标签">
+    </div>
+    <div class="spacer"></div>
+    <div class="actions">
+      <button class="btn primary" data-act="new">＋ 新建记录</button>
+      <button class="btn" data-act="export">↧ 导出</button>
+      <button class="btn" data-act="manage">◇ 标签管理</button>
+      <button class="btn ghost" id="toScene">▦ 像素场景</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="panel">
+      <div class="panel-head">
+        <h2>标签层级</h2>
+        <span class="hint">一级 / 二级 / 三级</span>
+      </div>
+      <div class="scroll" id="tree">
+        <div class="node all-node d0" data-path="__all__" style="--d:0">
+          <span class="caret empty">·</span>
+          <span class="name">全部记录</span>
+          <span class="count" data-count="__all__">6</span>
+        </div>
+        <div id="treeBody"></div>
+        <div class="tree-tip">
+          抽屉 = 一级标签，文件夹 = 二级标签，纸 = 三级标签；只到一级的记录直接留在抽屉里。
+        </div>
+      </div>
+    </aside>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>记录列表</h2>
+        <span class="hint" id="listHint">全部记录 · 6 条</span>
+      </div>
+      <div class="scroll" id="list"></div>
+    </section>
+
+    <section class="panel">
+      <div class="detail-head">
+        <div style="flex:1">
+          <h2 id="dTitle">Grid 网格布局笔记</h2>
+          <div class="meta" id="dMeta"></div>
+        </div>
+      </div>
+      <div class="detail-body" id="dBody"></div>
+      <div class="detail-foot">
+        <span>MARKDOWN 渲染预览</span>
+        <span id="dFoot">只读 · 示例数据</span>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------------- 示例数据 ---------------- */
+const records = [
+  {
+    id:'grid', title:'Grid 网格布局笔记',
+    tags:['技术笔记','CSS 布局','Grid'], date:'12-24',
+    excerpt:'auto-fit 配 minmax，一行就能做出不用媒体查询的响应式卡片墙。',
+    html:`
+      <h2>先定列，再谈对齐</h2>
+      <p>Grid 的本质是把容器切成<strong>行与列两组轨道</strong>，再把子项放进单元格。日常只需要记住三件事：轨道、间距、对齐。</p>
+      <ul>
+        <li><code>grid-template-columns</code> 定义列宽，<code>repeat(auto-fit, minmax(220px, 1fr))</code> 能做出自适应卡片墙。</li>
+        <li><code>gap</code> 同时控制行列间距，不再需要 margin 抵消。</li>
+        <li><code>place-items</code> 是 align-items 与 justify-items 的合并简写。</li>
+      </ul>
+      <pre><code>.wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}</code></pre>
+      <blockquote><p>先想清楚“一屏放几张卡”，再去调列宽，比反过来快得多。</p></blockquote>
+    `
+  },
+  {
+    id:'container', title:'容器查询实战',
+    tags:['技术笔记','CSS 布局','容器查询'], date:'12-23',
+    excerpt:'组件自适应应该看容器宽度，而不是视口——这让同一张卡能放进侧栏和主区。',
+    html:`
+      <h2>从 @media 到 @container</h2>
+      <p>以前的响应式靠视口断点，组件被搬进窄侧栏时会立刻失真。<strong>容器查询把“参照物”换成了父容器</strong>，组件在哪都能自适应。</p>
+      <ul>
+        <li>父级先声明 <code>container-type: inline-size</code>。</li>
+        <li>子级用 <code>@container (min-width: 320px)</code> 写布局切换。</li>
+        <li>命名容器可以避免嵌套时认错父级。</li>
+      </ul>
+      <pre><code>.card-wrap { container-type: inline-size; }
+
+@container (min-width: 320px) {
+  .card { grid-template-columns: 96px 1fr; }
+}</code></pre>
+      <p>写的时候可以先只做两档：<strong>窄档堆叠</strong>、<strong>宽档并排</strong>，再补中间档。</p>
+    `
+  },
+  {
+    id:'async', title:'异步流程的三种写法',
+    tags:['技术笔记','JavaScript','异步'], date:'12-21',
+    excerpt:'回调、Promise、async/await 解决的是同一件事，错误处理才是分水岭。',
+    html:`
+      <h2>同一件事，三种写法</h2>
+      <p>读旧代码时经常三种写法混在一起。统一到 <strong>async/await</strong> 之后，主线逻辑最接近同步代码。</p>
+      <ul>
+        <li>回调：容易层层缩进，错误要每层判断。</li>
+        <li>Promise 链：<code>.then</code> 可读性好一些，但变量作用域容易断。</li>
+        <li>async/await：用 <code>try / catch</code> 兜住整段流程。</li>
+      </ul>
+      <pre><code>async function load(id) {
+  try {
+    const res = await fetch('/api/records/' + id);
+    return await res.json();
+  } catch (err) {
+    console.warn('读取失败', err);
+  }
+}</code></pre>
+      <blockquote><p>注意：<code>forEach</code> 里的 await 不会等，需要并发就用 <code>Promise.all</code>。</p></blockquote>
+    `
+  },
+  {
+    id:'kenya', title:'《设计中的设计》摘录',
+    tags:['阅读摘录','设计'], date:'12-18',
+    excerpt:'设计不是造物，而是把已经知道的东西重新排列成恰当的样子。',
+    html:`
+      <h2>摘录</h2>
+      <blockquote><p>设计不是一种技能，而是<strong>捕捉事物本质的感觉能力</strong>与洞察能力。</p></blockquote>
+      <p>原研哉讲“无印良品”的那一章最值得反复看：不是加东西，而是把多余的东西拿掉，让空白自己说话。</p>
+      <ul>
+        <li>先问“它本来是什么”，再问“我要加什么”。</li>
+        <li>留白不是空，是把注意力还给主体。</li>
+        <li>日常物品的再设计，比新造一个概念更难。</li>
+      </ul>
+      <p>对应到界面：<strong>先删，再排</strong>。层级清楚了，材质才有意义。</p>
+    `
+  },
+  {
+    id:'metaphor', title:'档案柜隐喻草稿',
+    tags:['灵感碎片','界面隐喻'], date:'12-15',
+    excerpt:'一级是抽屉，二级是文件夹，三级是一沓纸，每张纸是一条记录。',
+    html:`
+      <h2>映射关系</h2>
+      <ul>
+        <li><strong>档案柜</strong> = 全部数据。</li>
+        <li><strong>抽屉</strong> = 一级标签；只到一级的记录散放在抽屉里。</li>
+        <li><strong>文件夹</strong> = 二级标签；只到二级的记录躺在文件夹里。</li>
+        <li><strong>一沓纸</strong> = 三级标签；每张纸是一条记录。</li>
+        <li><strong>待归档抽屉</strong> = 没有标签的收件箱。</li>
+      </ul>
+      <p>好处是<strong>空间顺序自带层级</strong>：拉开抽屉、翻文件夹、抽纸，动作本身就在讲数据结构。</p>
+      <blockquote><p>注意别把实体感做过头：检索场景还是列表更快，拟物只负责建立记忆。</p></blockquote>
+    `
+  },
+  {
+    id:'inbox', title:'旧的收件箱思路',
+    tags:['待归档'], date:'12-11',
+    excerpt:'先记下来，标签以后再补；没有标签的记录全部躺在待归档抽屉。',
+    html:`
+      <h2>为什么保留「待归档」</h2>
+      <p>录入时最怕被打断去选标签。先把文字扔进<strong>待归档</strong>，之后再补层级，比强迫当场分类更容易坚持。</p>
+      <ul>
+        <li>入口只要求一件事：把文字放下。</li>
+        <li>待归档里的记录可以批量补标签。</li>
+        <li>数量膨胀时给一个“最近 7 天”视图。</li>
+      </ul>
+      <p>这条记录本身就只有一级标签，正好对应抽屉里那张散页。</p>
+    `
+  }
+];
+
+const tree = [
+  { name:'技术笔记', children:[
+    { name:'CSS 布局', children:[ {name:'Grid'}, {name:'容器查询'}, {name:'Flex 对齐'} ] },
+    { name:'JavaScript', children:[ {name:'异步'}, {name:'模块'} ] }
+  ]},
+  { name:'阅读摘录', children:[ {name:'设计'}, {name:'交互'} ] },
+  { name:'灵感碎片', children:[ {name:'界面隐喻'} ] },
+  { name:'待归档', children:[] }
+];
+
+/* ---------------- 状态 ---------------- */
+const state = {
+  path: '__all__',
+  recordId: 'grid',
+  expanded: new Set(['技术笔记', '技术笔记/CSS 布局']),
+  query: ''
+};
+
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, txt) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (txt != null) n.textContent = txt;
+  return n;
+};
+
+/* ---------------- 统计 ---------------- */
+function countFor(path){
+  if (path === '__all__') return records.length;
+  const seg = path.split('/');
+  return records.filter(r => seg.every((s, i) => r.tags[i] === s)).length;
+}
+
+/* ---------------- 标签树 ---------------- */
+function buildTree(nodes, parentPath, depth){
+  const frag = document.createDocumentFragment();
+  nodes.forEach(node => {
+    const path = parentPath ? parentPath + '/' + node.name : node.name;
+    const hasKids = node.children && node.children.length > 0;
+    const open = state.expanded.has(path);
+
+    const row = el('div', 'node d' + depth);
+    row.dataset.path = path;
+    row.style.setProperty('--d', depth);
+    if (path === state.path) row.classList.add('active');
+
+    const caret = el('span', 'caret' + (hasKids ? '' : ' empty'), hasKids ? (open ? '▾' : '▸') : '·');
+    caret.dataset.caret = path;
+    const name = el('span', 'name', node.name);
+    const count = el('span', 'count', countFor(path));
+    row.append(caret, name, count);
+    frag.appendChild(row);
+
+    if (hasKids){
+      const kids = el('div', 'children' + (open ? '' : ' collapsed'));
+      kids.id = 'kids-' + path;
+      kids.appendChild(buildTree(node.children, path, depth + 1));
+      frag.appendChild(kids);
+    }
+  });
+  return frag;
+}
+
+function renderTree(){
+  const body = $('#treeBody');
+  body.innerHTML = '';
+  body.appendChild(buildTree(tree, '', 1));
+  document.querySelectorAll('.node').forEach(row => {
+    if (row.dataset.path === state.path) row.classList.add('active');
+  });
+  $('.all-node').classList.toggle('active', state.path === '__all__');
+}
+
+/* ---------------- 列表 ---------------- */
+function visibleRecords(){
+  let list = records;
+  if (state.path !== '__all__'){
+    const seg = state.path.split('/');
+    list = list.filter(r => seg.every((s, i) => r.tags[i] === s));
+  }
+  const q = state.query.trim().toLowerCase();
+  if (q){
+    list = list.filter(r =>
+      r.title.toLowerCase().includes(q) ||
+      r.excerpt.toLowerCase().includes(q) ||
+      r.tags.join(' ').toLowerCase().includes(q) ||
+      r.html.replace(/<[^>]+>/g, ' ').toLowerCase().includes(q)
+    );
+  }
+  return list;
+}
+
+function renderList(){
+  const box = $('#list');
+  box.innerHTML = '';
+  const list = visibleRecords();
+
+  const seg = state.path === '__all__' ? [] : state.path.split('/');
+  $('#listHint').textContent =
+    (seg.length ? seg.join(' · ') : '全部记录') + ' · ' + list.length + ' 条';
+
+  if (!list.length){
+    const empty = el('div', 'empty-list');
+    empty.innerHTML = '这一层还没有记录。<br>换个标签，或清空搜索试试。';
+    box.appendChild(empty);
+    return;
+  }
+
+  list.forEach(r => {
+    const card = el('div', 'rec' + (r.id === state.recordId ? ' active' : ''));
+    card.dataset.id = r.id;
+    const row1 = el('div', 'row1');
+    row1.appendChild(el('h3', null, r.title));
+    row1.appendChild(el('time', null, r.date));
+    const p = el('p', null, r.excerpt);
+    const tags = el('div', 'tags');
+    r.tags.forEach((t, i) => tags.appendChild(el('span', 'chip' + (i > 0 ? ' deep' : ''), t)));
+    card.append(row1, p, tags);
+    box.appendChild(card);
+  });
+
+  if (!list.some(r => r.id === state.recordId) && list.length){
+    state.recordId = list[0].id;
+    renderList();
+    renderDetail();
+  }
+}
+
+/* ---------------- 详情 ---------------- */
+function renderDetail(){
+  const r = records.find(x => x.id === state.recordId);
+  if (!r) return;
+  $('#dTitle').textContent = r.title;
+  const meta = $('#dMeta');
+  meta.innerHTML = '';
+  r.tags.forEach((t, i) => meta.appendChild(el('span', 'chip' + (i > 0 ? ' deep' : ''), t)));
+  meta.appendChild(el('time', null, '写于 ' + r.date + ' · ' + r.html.replace(/<[^>]+>/g, '').trim().length + ' 字'));
+  $('#dBody').innerHTML = r.html;
+  $('#dBody').scrollTop = 0;
+}
+
+/* ---------------- 交互 ---------------- */
+function selectPath(path){
+  state.path = path;
+  const segs = path === '__all__' ? [] : path.split('/');
+  // 选中且自动展开父级
+  for (let i = 1; i <= segs.length; i++){
+    state.expanded.add(segs.slice(0, i).join('/'));
+  }
+  renderTree();
+  renderList();
+}
+
+$('#tree').addEventListener('click', (e) => {
+  const caret = e.target.closest('[data-caret]');
+  if (caret){
+    const path = caret.dataset.caret;
+    const kids = document.getElementById('kids-' + path);
+    if (!kids) return;
+    const open = state.expanded.has(path);
+    if (open) state.expanded.delete(path); else state.expanded.add(path);
+    kids.classList.toggle('collapsed', open);
+    caret.textContent = open ? '▸' : '▾';
+    e.stopPropagation();
+    return;
+  }
+  const row = e.target.closest('.node');
+  if (row) selectPath(row.dataset.path);
+});
+
+$('#list').addEventListener('click', (e) => {
+  const card = e.target.closest('.rec');
+  if (!card) return;
+  state.recordId = card.dataset.id;
+  document.querySelectorAll('.rec').forEach(c => c.classList.toggle('active', c === card));
+  renderDetail();
+});
+
+$('#search').addEventListener('input', (e) => {
+  state.query = e.target.value;
+  renderList();
+});
+
+let toastTimer;
+function toast(msg){
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1900);
+}
+
+document.querySelectorAll('[data-act]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const act = btn.dataset.act;
+    if (act === 'new') toast('新建记录（示例）：弹窗暂未接入，先看按钮反馈');
+    if (act === 'export') toast('已导出 6 条记录为 Markdown（示例）');
+    if (act === 'manage') toast('标签管理（示例）：可增删一级 / 二级 / 三级标签');
+  });
+});
+
+/* ---------------- 视图切换 ---------------- */
+function showNeu(){
+  $('#sceneView').classList.add('hidden');
+  $('#neuView').classList.remove('hidden');
+  $('#search').focus({ preventScroll: true });
+}
+function showScene(){
+  $('#neuView').classList.add('hidden');
+  $('#sceneView').classList.remove('hidden');
+}
+$('#toNeu').addEventListener('click', showNeu);
+$('#toScene').addEventListener('click', showScene);
+
+/* 直接打开 #neu 时进入新拟态 */
+if (location.hash === '#neu') {
+  $('#sceneView').classList.add('hidden');
+  $('#neuView').classList.remove('hidden');
+}
+
+renderTree();
+renderList();
+renderDetail();
+</script>
+</body>
+</html>

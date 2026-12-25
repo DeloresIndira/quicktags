@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:;" />
+  <title>快速标签归档</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <h1>快速标签归档</h1>
+        <p>一级 = 文件夹 · 二级 = 分页签 · 三级 = 一沓纸</p>
+      </div>
+      <div class="top-right">
+        <span class="mode-hint" id="modeHint">拖拽或 ← → 切换文件夹，点中间打开</span>
+        <span class="storage-info" id="storageInfo">本地存储</span>
+      </div>
+    </header>
+
+    <!-- 一、文件夹阵列 -->
+    <main class="stage" id="stage" aria-label="文件夹阵列">
+      <div class="carousel" id="carousel"></div>
+      <p class="stage-hint" id="stageHint" hidden>还没有记录。点底部「新增」写下第一条，标签会自动长成文件夹。</p>
+    </main>
+
+    <!-- 二、文件夹正面 -->
+    <section class="front-view" id="frontView" aria-label="文件夹正面">
+      <div class="tabs" id="frontTabs" role="tablist" aria-label="二级标签分页签"></div>
+      <div class="front-card">
+        <div class="front-top">
+          <button class="ghost-btn" id="backCarousel" type="button">← 返回文件夹阵列</button>
+          <span class="front-meta" id="frontMeta"></span>
+        </div>
+        <h2 id="frontName"></h2>
+        <p class="desc" id="frontDesc"></p>
+        <div class="front-preview" id="frontPreview"></div>
+        <div class="front-foot">
+          <span class="front-tip">点击上方分页签，抽出一沓纸 →</span>
+          <button class="ghost-btn ghost-btn--accent" id="frontAdd" type="button">＋ 新增记录</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 三、文档列表 -->
+    <section class="docs-view" id="docsView" aria-label="文档列表">
+      <div class="docs-head">
+        <button class="ghost-btn" id="backFront" type="button">← 返回文件夹</button>
+        <div class="crumbs" id="crumbs"></div>
+        <div class="docs-actions">
+          <button class="ghost-btn" id="docsAdd" type="button">＋ 新增</button>
+          <button class="ghost-btn" id="docsEdit" type="button">编辑</button>
+          <button class="ghost-btn" id="docsExport" type="button">导出 .md</button>
+          <button class="ghost-btn ghost-btn--danger" id="docsDelete" type="button">删除</button>
+        </div>
+      </div>
+      <div class="docs-body">
+        <aside class="panel panel--tags">
+          <h3>三级标签</h3>
+          <ul class="l3-list" id="l3List"></ul>
+        </aside>
+        <article class="panel panel--paper">
+          <div class="paper-scroll" id="paperScroll">
+            <header class="paper-head" id="paperHead" hidden>
+              <h2 id="paperTitle"></h2>
+              <div class="paper-meta">
+                <time id="paperTime"></time>
+                <div class="tag-line" id="paperTags"></div>
+              </div>
+            </header>
+            <div class="paper md" id="paper"></div>
+          </div>
+          <p class="paper-empty" id="paperEmpty" hidden>这沓纸里还没有记录。点「＋ 新增」写一条。</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- 底部菜单 -->
+    <nav class="dock" aria-label="主菜单">
+      <button type="button" data-dock="new" id="dockNew">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>新增
+      </button>
+      <button type="button" data-dock="search" id="dockSearch">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7.2" cy="7.2" r="4.4" /><path d="M10.6 10.6 13.6 13.6" /></svg>搜索
+      </button>
+      <button type="button" data-dock="export" id="dockExport" aria-haspopup="menu" aria-expanded="false">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.6v7.6M5 7.4l3 3 3-3M3.6 13h8.8" /></svg>导出
+      </button>
+      <button type="button" data-dock="settings" id="dockSettings">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.3" /><path d="M8 2.2v2M8 11.8v2M2.2 8h2M11.8 8h2M4 4l1.4 1.4M10.6 10.6 12 12M12 4l-1.4 1.4M5.4 10.6 4 12" /></svg>设置
+      </button>
+
+      <div class="menu export-menu" id="exportMenu" role="menu" hidden>
+        <button class="menu-item" type="button" data-export="filtered">当前视图 → 合并 Markdown</button>
+        <button class="menu-item" type="button" data-export="all">全部记录 → Markdown（按标签分目录）</button>
+        <div class="menu-sep" role="separator"></div>
+        <button class="menu-item" type="button" data-export="json">JSON 全量备份</button>
+        <button class="menu-item" type="button" data-export="csv">CSV（Excel 可直接打开）</button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- 录入 / 编辑 -->
+  <div class="overlay" id="composerOverlay" hidden>
+    <section class="sheet sheet--composer" role="dialog" aria-modal="true" aria-labelledby="composerTitle">
+      <header class="sheet-head">
+        <h2 id="composerTitle">新建记录</h2>
+        <button id="composerClose" class="icon-btn" type="button" aria-label="关闭">×</button>
+      </header>
+      <p class="sheet-tip" id="composerContext"></p>
+
+      <input id="noteTitle" class="text-field title-input" type="text" placeholder="标题（可选）" maxlength="120" autocomplete="off" />
+
+      <div class="editor-shell">
+        <div class="editor-toolbar" id="editorToolbar" role="toolbar" aria-label="正文格式">
+          <select id="blockSelect" class="tool-select" aria-label="段落样式" title="段落样式">
+            <option value="p">正文</option>
+            <option value="h2">标题 1</option>
+            <option value="h3">标题 2</option>
+          </select>
+          <span class="tool-divider" aria-hidden="true"></span>
+          <button type="button" class="tool-btn tool-btn--serif" data-cmd="bold" title="加粗（⌘B）" aria-label="加粗"><b>B</b></button>
+          <button type="button" class="tool-btn tool-btn--serif" data-cmd="italic" title="斜体（⌘I）" aria-label="斜体"><i>I</i></button>
+          <button type="button" class="tool-btn tool-btn--mono" data-cmd="inlineCode" title="行内代码" aria-label="行内代码">&lt;&gt;</button>
+          <span class="tool-divider" aria-hidden="true"></span>
+          <button type="button" class="tool-btn" data-cmd="ul" title="无序列表" aria-label="无序列表">
+            <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+              <circle cx="3" cy="4" r="1.2" fill="currentColor"></circle>
+              <circle cx="3" cy="8" r="1.2" fill="currentColor"></circle>
+              <circle cx="3" cy="12" r="1.2" fill="currentColor"></circle>
+              <path d="M6.5 4h7M6.5 8h7M6.5 12h7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"></path>
+            </svg>
+          </button>
+          <button type="button" class="tool-btn" data-cmd="ol" title="有序列表" aria-label="有序列表">
+            <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+              <path d="M6.5 4h7M6.5 8h7M6.5 12h7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"></path>
+              <path d="M2.4 3.2h1v3M2.2 9.4c0-.7 1.4-.8 1.4 0 0 .5-.9 1.1-1.4 1.6h1.6" stroke="currentColor" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </button>
+          <button type="button" class="tool-btn" data-cmd="blockquote" title="引用" aria-label="引用">
+            <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+              <path d="M3 4v8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
+              <path d="M6.5 4.5h7M6.5 8h7M6.5 11.5h4.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"></path>
+            </svg>
+          </button>
+          <button type="button" class="tool-btn tool-btn--mono" data-cmd="codeBlock" title="代码块" aria-label="代码块">{ }</button>
+          <button type="button" class="tool-btn" data-cmd="link" title="链接" aria-label="链接">
+            <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+              <path d="M6.4 9.6 9.6 6.4M7.1 4.6l1.1-1.1a2.7 2.7 0 0 1 3.8 3.8l-1.1 1.1M8.9 11.4l-1.1 1.1a2.7 2.7 0 0 1-3.8-3.8l1.1-1.1" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"></path>
+            </svg>
+          </button>
+          <span class="tool-divider" aria-hidden="true"></span>
+          <button type="button" class="tool-btn" data-cmd="clear" title="清除格式" aria-label="清除格式">
+            <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+              <path d="M3 12.5 10.5 5M5.5 3.5h7M9 3.5 6.5 12.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"></path>
+              <path d="M11 11l3 3M14 11l-3 3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"></path>
+            </svg>
+          </button>
+
+          <div class="link-popover" id="linkPopover" hidden>
+            <input id="linkUrl" type="text" placeholder="https://example.com" aria-label="链接地址" />
+            <button id="linkApply" class="primary primary--sm" type="button">应用</button>
+          </div>
+        </div>
+
+        <div id="noteEditor" class="editor-surface md" contenteditable="true" role="textbox" aria-multiline="true" aria-label="正文" data-placeholder="粘贴或输入一段文本…"></div>
+      </div>
+
+      <div class="tag-area">
+        <ul id="draftTags" class="chips" aria-label="已选标签"></ul>
+        <div class="tag-input-wrap">
+          <input id="tagInput" class="tag-input" type="text" placeholder="添加标签，可用 / 分层" maxlength="80" autocomplete="off" aria-autocomplete="list" aria-controls="tagMenu" />
+          <div id="tagMenu" class="tag-menu" role="listbox" hidden></div>
+        </div>
+      </div>
+
+      <div class="suggest-row" id="suggestRow" hidden>
+        <span class="suggest-label">自动标签建议</span>
+        <ul id="suggestChips" class="chips chips--suggest" aria-label="自动标签候选"></ul>
+      </div>
+
+      <footer class="sheet-actions">
+        <span id="draftStatus" class="sheet-status" aria-live="polite"></span>
+        <button id="cancelEdit" class="ghost-btn" type="button" hidden>取消编辑</button>
+        <button id="saveNote" class="primary" type="button">保存记录</button>
+      </footer>
+    </section>
+  </div>
+
+  <!-- 搜索 -->
+  <div class="overlay" id="searchOverlay" hidden>
+    <section class="sheet sheet--search" role="dialog" aria-modal="true" aria-labelledby="searchTitle">
+      <header class="sheet-head">
+        <h2 id="searchTitle">搜索</h2>
+        <button id="searchClose" class="icon-btn" type="button" aria-label="关闭">×</button>
+      </header>
+      <p class="sheet-tip">关键词与标签取交集（多选标签 = 同时满足），点结果直接跳到正文。</p>
+      <input id="searchInput" class="text-field" type="search" placeholder="标题、标签或正文关键词" autocomplete="off" />
+      <div class="search-tags" id="searchTagList" aria-label="标签筛选"></div>
+      <div class="search-results" id="searchResults"></div>
+      <footer class="sheet-actions">
+        <span class="sheet-status" id="searchStatus"></span>
+        <button id="searchExport" class="ghost-btn" type="button">导出这些结果</button>
+        <button id="searchClose2" class="ghost-btn" type="button">关闭</button>
+      </footer>
+    </section>
+  </div>
+
+  <!-- 设置 · 标签管理 -->
+  <div class="overlay" id="settingsOverlay" hidden>
+    <section class="sheet sheet--settings" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <header class="sheet-head">
+        <h2 id="settingsTitle">设置 · 标签管理</h2>
+        <button id="settingsClose" class="icon-btn" type="button" aria-label="关闭">×</button>
+      </header>
+      <p class="sheet-tip">一级是文件夹、二级是分页签、三级是一沓纸。可新建子标签、重命名、合并到其他标签（整棵子树迁移、同名递归合并）。</p>
+      <div class="settings-tree" id="settingsTree"></div>
+      <footer class="sheet-actions">
+        <span class="sheet-status" id="settingsStatus"></span>
+        <button id="settingsClose2" class="ghost-btn" type="button">关闭</button>
+      </footer>
+    </section>
+  </div>
+
+  <!-- 标签重命名 / 合并 / 新建子标签 -->
+  <div class="overlay" id="tagDialogOverlay" hidden>
+    <div class="sheet sheet--sm" role="dialog" aria-modal="true" aria-labelledby="tagDialogTitle">
+      <header class="sheet-head">
+        <h2 id="tagDialogTitle">重命名标签</h2>
+        <button id="tagDialogClose" class="icon-btn" type="button" aria-label="关闭">×</button>
+      </header>
+      <p id="tagDialogHint" class="sheet-tip"></p>
+
+      <div id="tagRenameRow">
+        <input id="tagRenameInput" class="text-field" type="text" maxlength="24" placeholder="新的标签名" autocomplete="off" />
+        <p class="sheet-tip">若新名称与已有同级标签重复，会自动合并到那个标签。</p>
+      </div>
+
+      <div id="tagMergeRow" hidden>
+        <input id="tagMergeSearch" class="text-field" type="text" placeholder="搜索要合并进的标签" autocomplete="off" />
+        <ul id="tagMergeList" class="merge-list" aria-label="目标标签"></ul>
+      </div>
+
+      <footer class="sheet-actions">
+        <button id="tagDialogCancel" class="ghost-btn" type="button">取消</button>
+        <button id="tagDialogConfirm" class="primary" type="button">保存</button>
+      </footer>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="vendor/marked.min.js"></script>
+  <script src="vendor/turndown.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
