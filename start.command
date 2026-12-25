@@ -1,5 +1,5 @@
 #!/bin/bash
-# 双击本文件即可启动「快速标签归档」（首次会自动安装依赖）
+# 双击本文件即可启动「个人档案库」（首次会自动安装依赖）
 cd "$(dirname "$0")" || exit 1
 
 if [ ! -d node_modules/electron ]; then

@@ -11,7 +11,7 @@ const exporter = require('./src/export');
 const DATA_DIR = process.env.QUICKTAGS_DATA_DIR
   ? path.resolve(process.env.QUICKTAGS_DATA_DIR)
   : path.join(__dirname, 'data');
-const APP_TITLE = '快速标签归档';
+const APP_TITLE = '个人档案库';
 
 // 自动化验收钩子：设置该环境变量后导出不再弹系统对话框，直接写入指定目录。
 // 仅用于 test/smoke.js，正常启动时不会生效。

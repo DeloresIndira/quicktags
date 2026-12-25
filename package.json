@@ -1,9 +1,9 @@
 {
   "name": "quicktags",
-  "productName": "快速标签归档",
+  "productName": "个人档案库",
   "version": "1.3.0",
   "private": true,
-  "description": "快速标签归档 - 本地单用户的文本归档与自动标签工具",
+  "description": "个人档案库 - 本地单用户的文本归档与自动标签工具",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
