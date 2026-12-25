@@ -188,6 +188,8 @@ function registerIpc() {
   handle('tags:rename', (id, name) => store.renameTag(id, name));
   handle('tags:merge', (sourceId, targetId) => store.mergeTag(sourceId, targetId));
   handle('tags:createChild', (parentId, name) => store.createChildTag(parentId, name));
+  handle('tags:deletePreview', (id) => store.describeTagDeletion(id));
+  handle('tags:delete', (id) => store.deleteTag(id));
 
   handle('app:info', () => ({
     storage: store.kind,

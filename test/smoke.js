@@ -1270,12 +1270,307 @@ async function phaseTwo(snapshot) {
   }
 }
 
+async function phaseThree() {
+  console.log('\n=== 第三阶段：标签删除（子树 / 未归档 / 空壳 / 取消 / 失败） ===');
+  const child = launch(PORT_A);
+  let cdp;
+  let dirLocked = false;
+
+  const tagIdByPath = (db, fullPath) => {
+    let parentId = null;
+    let found = null;
+    for (const name of fullPath.split('/')) {
+      found = db.tags.find((t) => t.name === name && (t.parentId ?? null) === parentId) || null;
+      if (!found) return null;
+      parentId = found.id;
+    }
+    return found ? found.id : null;
+  };
+  const tagPathOf = (db, id) => {
+    const parts = [];
+    let tag = db.tags.find((x) => x.id === id);
+    let guard = 0;
+    while (tag && guard < 10) {
+      parts.unshift(tag.name);
+      tag = tag.parentId == null ? null : db.tags.find((x) => x.id === tag.parentId);
+      guard += 1;
+    }
+    return parts.join('/');
+  };
+
+  try {
+    cdp = await attach(PORT_A);
+    await sleep(600);
+
+    const deleteSummary = `[...document.querySelectorAll('#tagDeleteList li')].map((n) => n.textContent.trim())`;
+    const dialogVisible = `!document.querySelector('#tagDialogOverlay').hidden`;
+    const confirmMeta = `(() => {
+      const btn = document.querySelector('#tagDialogConfirm');
+      return { text: btn.textContent.trim(), danger: btn.classList.contains('primary--danger') };
+    })()`;
+
+    await cdp.evaluate(js.settingsOpen);
+    await waitFor(cdp, `!document.querySelector('#settingsOverlay').hidden`, '打开设置');
+
+    const iconMeta = await cdp.evaluate(`(() => {
+      const row = [...document.querySelectorAll('#settingsTree .settings-row')].find(
+        (r) => r.dataset.path === '归档/项目/排期'
+      );
+      if (!row) return null;
+      const btn = [...row.querySelectorAll('button')].find(
+        (b) => b.getAttribute('aria-label') === '删除标签 归档/项目/排期'
+      );
+      if (!btn) return null;
+      const svg = btn.querySelector('svg');
+      return {
+        svg: Boolean(svg),
+        viewBox: svg ? svg.getAttribute('viewBox') : '',
+        text: btn.textContent.trim(),
+        width: svg ? getComputedStyle(svg).width : '',
+        stroke: svg ? getComputedStyle(svg).stroke : ''
+      };
+    })()`);
+    check(
+      '删除按钮使用垃圾桶 SVG 图标（12px，无文字）',
+      Boolean(iconMeta) &&
+        iconMeta.svg &&
+        iconMeta.viewBox === '0 0 16 16' &&
+        iconMeta.text === '' &&
+        iconMeta.width === '12px' &&
+        iconMeta.stroke !== 'none',
+      JSON.stringify(iconMeta)
+    );
+
+    // --- 取消：数字正确且不发请求 ---
+    await cdp.evaluate(js.settingsAction('归档/项目/排期', '删除标签 归档/项目/排期'));
+    await waitFor(cdp, dialogVisible, '打开删除确认框');
+    const firstSummary = await cdp.evaluate(deleteSummary);
+    const firstConfirm = await cdp.evaluate(confirmMeta);
+    await cdp.evaluate(js.click('#tagDialogCancel'));
+    await sleep(200);
+    let db = readDb();
+    const noteBeforeCancel = db.notes.find((n) => n.title === '项目排期会议');
+    check(
+      '删除确认框现算影响（三级标签 + 多标签记录）',
+      firstSummary.length === 3 &&
+        firstSummary[0] === '将删除「归档/项目/排期」' &&
+        firstSummary[1] === '1 条记录会失去全部标签，变为未归档' &&
+        firstSummary[2] === '1 条记录仍保留其他标签' &&
+        firstConfirm.text === '删除' &&
+        firstConfirm.danger,
+      `${firstSummary.join(' | ')} / ${firstConfirm.text}`
+    );
+    check(
+      '取消删除不发请求、数据不变',
+      Boolean(tagIdByPath(db, '归档/项目/排期')) &&
+        Boolean(noteBeforeCancel) &&
+        noteBeforeCancel.tagIds.length === 1,
+      JSON.stringify(noteBeforeCancel?.tagIds)
+    );
+
+    // --- 删除三级标签：子树删除、记录保留、部分变未归档 ---
+    await cdp.evaluate(js.settingsAction('归档/项目/排期', '删除标签 归档/项目/排期'));
+    await waitFor(cdp, dialogVisible, '再次打开删除确认框');
+    await cdp.evaluate(js.click('#tagDialogConfirm'));
+    const firstToast = await waitToast(cdp, '已删除「归档/项目/排期」');
+    await sleep(500);
+    db = readDb();
+    const noteAfterFirst = db.notes.find((n) => n.title === '项目排期会议');
+    const crossNote = db.notes.find((n) => n.title === '跨标签记录');
+    check(
+      '删除三级标签：标签消失、记录保留、其他标签不动',
+      !tagIdByPath(db, '归档/项目/排期') &&
+        db.notes.length === 6 &&
+        Boolean(noteAfterFirst) &&
+        noteAfterFirst.tagIds.length === 0 &&
+        Boolean(crossNote) &&
+        crossNote.tagIds.length === 1 &&
+        tagPathOf(db, crossNote.tagIds[0]) === '归档/项目',
+      `${JSON.stringify(noteAfterFirst?.tagIds)} / ${JSON.stringify(crossNote?.tagIds)}`
+    );
+    check(
+      '删除成功提示含未归档条数',
+      firstToast.includes('1 条记录已变为未归档'),
+      firstToast
+    );
+    await waitFor(
+      cdp,
+      `![...document.querySelectorAll('#settingsTree .settings-row')].some((r) => r.dataset.path === '归档/项目/排期')`,
+      '设置树移除被删标签'
+    );
+    const rowsAfterFirst = await cdp.evaluate(js.settingsRows);
+    check('设置树与被删标签同步', !rowsAfterFirst.includes('归档/项目/排期'), rowsAfterFirst.join(' | '));
+    await waitFor(
+      cdp,
+      `([...document.querySelectorAll('#carousel .folder')].find((n) => n.dataset.name === '未归档')?.querySelector('.name-plate small')?.textContent || '').includes('2 条记录')`,
+      '未归档文件夹计数增加'
+    );
+    check('只挂被删标签的记录进入未归档', true, '未归档 2 条');
+
+    // --- 删除二级标签：整棵子树 + 全部未归档 ---
+    await cdp.evaluate(js.settingsAction('归档/项目', '删除标签 归档/项目'));
+    await waitFor(cdp, dialogVisible, '打开二级标签删除确认框');
+    const secondSummary = await cdp.evaluate(deleteSummary);
+    check(
+      '删除二级标签的确认框统计整棵子树',
+      secondSummary[0] === '将删除「归档/项目」及 2 个子标签（共 3 个标签）' &&
+        secondSummary[1] === '3 条记录会失去全部标签，变为未归档' &&
+        secondSummary.length === 2,
+      secondSummary.join(' | ')
+    );
+    await cdp.evaluate(js.click('#tagDialogConfirm'));
+    const secondToast = await waitToast(cdp, '已删除「归档/项目」');
+    await sleep(500);
+    db = readDb();
+    const becomeUntagged = ['归档记录', '跨标签记录', '复盘记录'].map((title) =>
+      db.notes.find((n) => n.title === title)
+    );
+    check(
+      '删除二级标签：整棵子树删除、记录全部变未归档',
+      !tagIdByPath(db, '归档/项目') &&
+        !tagIdByPath(db, '归档/项目/复盘') &&
+        !tagIdByPath(db, '归档/项目/待办') &&
+        db.notes.length === 6 &&
+        becomeUntagged.every((n) => n && n.tagIds.length === 0),
+      secondToast
+    );
+    check(
+      '删除二级标签的提示含子标签与未归档数',
+      secondToast.includes('及 2 个子标签') && secondToast.includes('3 条记录已变为未归档'),
+      secondToast
+    );
+
+    // --- 删除仅剩子标签的二级标签，一级留下「空文件夹」页签 ---
+    await cdp.evaluate(js.settingsAction('归档/杂项', '删除标签 归档/杂项'));
+    await waitFor(cdp, dialogVisible, '打开空标签删除确认框');
+    const thirdSummary = await cdp.evaluate(deleteSummary);
+    check(
+      '删除空标签：不出现「0 个子标签」句式',
+      thirdSummary[0] === '将删除「归档/杂项」及 1 个子标签（共 2 个标签）' &&
+        thirdSummary[1] === '没有记录会变为未归档' &&
+        thirdSummary.length === 2,
+      thirdSummary.join(' | ')
+    );
+    await cdp.evaluate(js.click('#tagDialogConfirm'));
+    await waitToast(cdp, '已删除「归档/杂项」');
+    await sleep(500);
+    await cdp.evaluate(js.click('#settingsClose'));
+    await sleep(250);
+    const namesAfterEmpty = await cdp.evaluate(js.folderNames);
+    const emptyMeta = await cdp.evaluate(js.folderMeta('归档'));
+    await openFolderByName(cdp, '归档');
+    const emptyTabs = await cdp.evaluate(js.frontTabs);
+    check(
+      '删除后残留的空一级文件夹与「空文件夹」页签保留',
+      namesAfterEmpty.includes('归档') &&
+        emptyMeta === '1 个分页签 · 0 条记录' &&
+        emptyTabs.length === 1 &&
+        emptyTabs[0].name === '空文件夹' &&
+        emptyTabs[0].count === 0,
+      `${emptyMeta} / ${JSON.stringify(emptyTabs)}`
+    );
+    await backToCarousel(cdp);
+
+    // --- 失败：数据目录只读时不落盘、界面不变、可重试 ---
+    await cdp.evaluate(js.settingsOpen);
+    await waitFor(cdp, `!document.querySelector('#settingsOverlay').hidden`, '重新打开设置');
+    await cdp.evaluate(js.settingsAction('旧标签', '删除标签 旧标签'));
+    await waitFor(cdp, dialogVisible, '打开旧标签删除确认框');
+    fs.chmodSync(DATA_DIR, 0o555);
+    dirLocked = true;
+    await cdp.evaluate(js.click('#tagDialogConfirm'));
+    const failToast = await waitToast(cdp, '删除标签失败');
+    await sleep(500);
+    db = readDb();
+    const legacyNote = db.notes.find((n) => n.title === '迁移旧记录');
+    const stillOpen = await cdp.evaluate(dialogVisible);
+    const rowsAfterFail = await cdp.evaluate(js.settingsRows);
+    check(
+      '落库失败：数据与界面不变、确认框保持打开',
+      failToast.includes('删除标签失败，请重试') &&
+        Boolean(tagIdByPath(db, '旧标签')) &&
+        Boolean(legacyNote) &&
+        legacyNote.tagIds.length === 1 &&
+        stillOpen &&
+        rowsAfterFail.includes('旧标签'),
+      `${failToast} / open=${stillOpen}`
+    );
+
+    fs.chmodSync(DATA_DIR, 0o755);
+    dirLocked = false;
+    await cdp.evaluate(js.click('#tagDialogConfirm'));
+    const retryToast = await waitToast(cdp, '已删除「旧标签」');
+    await sleep(500);
+    db = readDb();
+    const legacyAfter = db.notes.find((n) => n.title === '迁移旧记录');
+    check(
+      '恢复可写后可重试成功',
+      retryToast.includes('1 条记录已变为未归档') &&
+        !tagIdByPath(db, '旧标签') &&
+        Boolean(legacyAfter) &&
+        legacyAfter.tagIds.length === 0 &&
+        db.notes.length === 6,
+      retryToast
+    );
+    await waitFor(
+      cdp,
+      `([...document.querySelectorAll('#carousel .folder')].find((n) => n.dataset.name === '未归档')?.querySelector('.name-plate small')?.textContent || '').includes('6 条记录')`,
+      '未归档文件夹包含全部记录'
+    );
+    check('删除后未归档文件夹包含全部 6 条记录', true, '未归档 6 条');
+  } finally {
+    if (dirLocked) {
+      try {
+        fs.chmodSync(DATA_DIR, 0o755);
+      } catch {
+        /* 忽略 */
+      }
+    }
+    cdp?.close();
+    await stop(child);
+  }
+
+  const finalDb = readDb();
+  check(
+    '删除结果已持久化',
+    finalDb.tags.length === 1 &&
+      finalDb.tags[0].name === '归档' &&
+      finalDb.notes.length === 6 &&
+      finalDb.notes.every((n) => (n.tagIds || []).length === 0),
+    `tags=${finalDb.tags.map((t) => t.name).join('|')}, notes=${finalDb.notes.length}`
+  );
+
+  const restarted = launch(PORT_B);
+  let cdp2;
+  try {
+    cdp2 = await attach(PORT_B);
+    await sleep(600);
+    const restartedNames = await cdp2.evaluate(js.folderNames);
+    await cdp2.evaluate(js.settingsOpen);
+    await waitFor(cdp2, `!document.querySelector('#settingsOverlay').hidden`, '重启后打开设置');
+    const restartedRows = await cdp2.evaluate(js.settingsRows);
+    check(
+      '重启后被删标签不再出现、记录仍可浏览',
+      restartedNames.includes('归档') &&
+        restartedNames.includes('未归档') &&
+        !restartedRows.some((p) => p.startsWith('旧标签') || p.startsWith('归档/')) &&
+        restartedRows.includes('归档'),
+      `${restartedNames.join(' | ')} / ${restartedRows.join(' | ')}`
+    );
+  } finally {
+    cdp2?.close();
+    await stop(restarted);
+  }
+}
+
 async function main() {
   console.log(`临时目录：${TMP}`);
   try {
     const snapshot = await phaseOne();
     await sleep(600);
     await phaseTwo(snapshot);
+    await sleep(600);
+    await phaseThree();
   } finally {
     console.log('\n=== 验证结果 ===');
     const passed = results.filter((r) => r.ok).length;

@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('api', {
   renameTag: (id, name) => invoke('tags:rename', id, name),
   mergeTag: (sourceId, targetId) => invoke('tags:merge', sourceId, targetId),
   createChildTag: (parentId, name) => invoke('tags:createChild', parentId, name),
+  previewTagDelete: (id) => invoke('tags:deletePreview', id),
+  deleteTag: (id) => invoke('tags:delete', id),
   info: () => invoke('app:info'),
   exportNote: (id) => invoke('export:note', id),
   exportFiltered: (filter) => invoke('export:filteredMarkdown', filter),

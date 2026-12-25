@@ -89,6 +89,8 @@ const els = {
   tagMergeRow: document.getElementById('tagMergeRow'),
   tagMergeSearch: document.getElementById('tagMergeSearch'),
   tagMergeList: document.getElementById('tagMergeList'),
+  tagDeleteRow: document.getElementById('tagDeleteRow'),
+  tagDeleteList: document.getElementById('tagDeleteList'),
 
   tagEditOverlay: document.getElementById('tagEditOverlay'),
   tagEditHint: document.getElementById('tagEditHint'),
@@ -1562,7 +1564,15 @@ function renderSettings() {
     mergeBtn.disabled = state.tags.length < 2;
     mergeBtn.addEventListener('click', () => openTagMerge(tag));
 
-    actions.append(childBtn, renameBtn, mergeBtn);
+    const deleteBtn = el('button', 'icon-btn icon-btn--tiny icon-btn--danger');
+    deleteBtn.type = 'button';
+    deleteBtn.title = '删除标签';
+    deleteBtn.setAttribute('aria-label', `删除标签 ${tag.path}`);
+    deleteBtn.innerHTML =
+      '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6 4.5V3.2h4v1.3M4.3 4.5l.6 8.2h6.2l.6-8.2M6.7 7v3.4M9.3 7v3.4" /></svg>';
+    deleteBtn.addEventListener('click', () => openTagDelete(tag));
+
+    actions.append(childBtn, renameBtn, mergeBtn, deleteBtn);
     row.append(actions);
     els.settingsTree.append(row);
   }
@@ -1574,6 +1584,8 @@ function openTagRename(tag) {
   els.tagDialogHint.textContent = `#${tag.path} · ${tag.count} 条记录（含下级 ${tag.totalCount} 条）`;
   els.tagRenameRow.hidden = false;
   els.tagMergeRow.hidden = true;
+  els.tagDeleteRow.hidden = true;
+  els.tagDialogConfirm.classList.remove('primary--danger');
   els.tagRenameInput.value = tag.name;
   els.tagRenameInput.placeholder = '新的标签名';
   els.tagDialogConfirm.textContent = '保存';
@@ -1592,6 +1604,8 @@ function openTagChild(tag) {
   els.tagDialogHint.textContent = `在「${tag.path}」下新建第 ${tag.depth + 1} 级标签`;
   els.tagRenameRow.hidden = false;
   els.tagMergeRow.hidden = true;
+  els.tagDeleteRow.hidden = true;
+  els.tagDialogConfirm.classList.remove('primary--danger');
   els.tagRenameInput.value = '';
   els.tagRenameInput.placeholder = '子标签名';
   els.tagDialogConfirm.textContent = '创建';
@@ -1621,11 +1635,60 @@ function openTagMerge(tag) {
   els.tagDialogHint.textContent = `把「${tag.path}」的 ${tag.count} 条记录及整棵子树合并到目标标签；同名子标签会递归合并，原标签随后删除。`;
   els.tagRenameRow.hidden = true;
   els.tagMergeRow.hidden = false;
+  els.tagDeleteRow.hidden = true;
+  els.tagDialogConfirm.classList.remove('primary--danger');
   els.tagMergeSearch.value = '';
   els.tagDialogConfirm.textContent = '合并';
   renderMergeList('');
   els.tagDialogOverlay.hidden = false;
   els.tagMergeSearch.focus();
+}
+
+async function openTagDelete(tag) {
+  let info;
+  try {
+    info = await window.api.previewTagDelete(tag.id);
+  } catch (err) {
+    toast(err?.message || '读取删除影响失败', true);
+    return;
+  }
+  state.tagDialog = { mode: 'delete', tagId: tag.id, mergeTargetId: null };
+  els.tagDialogTitle.textContent = '删除标签';
+  els.tagDialogHint.textContent = `#${info.path} · 删除后不可撤销`;
+  els.tagRenameRow.hidden = true;
+  els.tagMergeRow.hidden = true;
+  els.tagDeleteRow.hidden = false;
+  renderDeleteSummary(info);
+  els.tagDialogConfirm.textContent = '删除';
+  els.tagDialogConfirm.classList.add('primary--danger');
+  els.tagDialogOverlay.hidden = false;
+  els.tagDialogCancel.focus();
+}
+
+function renderDeleteSummary(info) {
+  const { path, descendantCount, affected, untagged } = info;
+  const items = [];
+  items.push(
+    descendantCount > 0
+      ? `将删除「${path}」及 ${descendantCount} 个子标签（共 ${descendantCount + 1} 个标签）`
+      : `将删除「${path}」`
+  );
+  items.push(
+    untagged > 0 ? `${untagged} 条记录会失去全部标签，变为未归档` : '没有记录会变为未归档'
+  );
+  const kept = affected - untagged;
+  if (kept > 0) items.push(`${kept} 条记录仍保留其他标签`);
+
+  els.tagDeleteList.textContent = '';
+  for (const text of items) els.tagDeleteList.append(el('li', '', text));
+}
+
+function deletionToast(result) {
+  const head =
+    result.descendantCount > 0
+      ? `已删除「${result.removedPath}」及 ${result.descendantCount} 个子标签`
+      : `已删除「${result.removedPath}」`;
+  return result.untagged > 0 ? `${head}，${result.untagged} 条记录已变为未归档` : head;
 }
 
 function renderMergeList(keyword) {
@@ -1710,6 +1773,14 @@ async function confirmTagDialog() {
       }
       const created = await window.api.createChildTag(tagId, name);
       toast(`已新建「${created.path}」`);
+    } else if (mode === 'delete') {
+      try {
+        const result = await window.api.deleteTag(tagId);
+        toast(deletionToast(result));
+      } catch {
+        toast('删除标签失败，请重试', true);
+        return;
+      }
     } else {
       if (!mergeTargetId) {
         toast('请选择目标标签', true);

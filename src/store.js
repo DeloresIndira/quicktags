@@ -478,6 +478,63 @@ function createStore(dir) {
     };
   }
 
+  // 删除计划：一次遍历算出整棵子树、受影响记录与“删完会变成未归档”的记录
+  function deletionPlan(tagId) {
+    const tag = db.tags.find((item) => item.id === Number(tagId));
+    if (!tag) throw new Error('标签不存在');
+    const ids = collectSubtreeIds(tag.id);
+    let affected = 0;
+    let untagged = 0;
+    for (const note of db.notes) {
+      const own = note.tagIds || [];
+      if (!own.some((id) => ids.has(id))) continue;
+      affected += 1;
+      if (own.every((id) => ids.has(id))) untagged += 1;
+    }
+    return { tag, ids, affected, untagged, path: tagPath(tag) };
+  }
+
+  // 只读预览：供删除确认框现算影响范围
+  function describeTagDeletion(tagId) {
+    const plan = deletionPlan(tagId);
+    return {
+      id: plan.tag.id,
+      path: plan.path,
+      tagCount: plan.ids.size,
+      descendantCount: plan.ids.size - 1,
+      affected: plan.affected,
+      untagged: plan.untagged,
+    };
+  }
+
+  // 删除整棵子树；记录本身保留，只摘掉落在子树内的 tagIds
+  function deleteTag(tagId) {
+    const plan = deletionPlan(tagId);
+    // 落盘失败时回滚内存改动，避免“界面已删、重启又回来”
+    const previousTags = db.tags;
+    const previousTagIds = new Map(db.notes.map((note) => [note.id, note.tagIds]));
+    for (const note of db.notes) {
+      const own = note.tagIds || [];
+      const next = own.filter((id) => !plan.ids.has(id));
+      if (next.length !== own.length) note.tagIds = next;
+    }
+    db.tags = db.tags.filter((item) => !plan.ids.has(item.id));
+    try {
+      persist();
+    } catch (err) {
+      db.tags = previousTags;
+      for (const note of db.notes) note.tagIds = previousTagIds.get(note.id);
+      throw err;
+    }
+    return {
+      removedPath: plan.path,
+      removedTagCount: plan.ids.size,
+      descendantCount: plan.ids.size - 1,
+      affected: plan.affected,
+      untagged: plan.untagged,
+    };
+  }
+
   function createChildTag(parentId, rawName) {
     const parent = parentId == null ? null : db.tags.find((tag) => tag.id === Number(parentId));
     if (parentId != null && !parent) throw new Error('父标签不存在');
@@ -530,6 +587,8 @@ function createStore(dir) {
     listTags,
     renameTag,
     mergeTag,
+    describeTagDeletion,
+    deleteTag,
     createChildTag,
     exportSnapshot,
   };
