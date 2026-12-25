@@ -1,7 +1,7 @@
 'use strict';
 
 /* 视图层：文件夹阵列 → 文件夹正面 → 文档列表。
- * 一级标签 = 文件夹，二级标签 = 分页签，三级标签 = 左侧一沓纸的标签列表，
+ * 一级标签 = 文件夹，二级标签 = 分页签，三级标签 = 左侧文档列表的标签列表，
  * 记录正文 = 右侧 Markdown 排版页。数据全部来自 window.api（IPC 直连 store）。
  */
 
@@ -1776,7 +1776,7 @@ function closeTopOverlay() {
 
 function updateModeHint() {
   if (state.mode === 'docs') els.modeHint.textContent = '点左侧三级标签切换 · Esc 返回文件夹';
-  else if (state.mode === 'front') els.modeHint.textContent = '点分页签抽出一沓纸 · Esc 返回阵列';
+  else if (state.mode === 'front') els.modeHint.textContent = '点分页签查看文档列表 · Esc 返回阵列';
   else els.modeHint.textContent = '拖拽或 ← → 切换文件夹，点中间打开';
 }
 
