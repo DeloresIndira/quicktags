@@ -966,6 +966,235 @@ async function phaseOne() {
       `${beforeDelete} → ${afterDelete}（${deleteTarget.title}）`
     );
 
+    // --- 点击标签胶囊：就地改标签（不跳转、不触发搜索） ---
+    const tagPathOf = (db, id) => {
+      const parts = [];
+      let tag = db.tags.find((x) => x.id === id);
+      let guard = 0;
+      while (tag && guard < 10) {
+        parts.unshift(tag.name);
+        tag = db.tags.find((x) => x.id === tag.parentId);
+        guard += 1;
+      }
+      return parts.join('/');
+    };
+    const clickPaperChip = (path) => `(() => {
+      const btn = [...document.querySelectorAll('#paperTags button')].find(
+        (b) => b.textContent.trim() === ${JSON.stringify('#' + path)}
+      );
+      if (!btn) return false;
+      btn.click();
+      return true;
+    })()`;
+    const tagPanelState = `(() => ({
+      open: !document.querySelector('#tagEditOverlay').hidden,
+      search: !document.querySelector('#searchOverlay').hidden,
+      chips: [...document.querySelectorAll('#tagEditChips .chip-text')].map((n) => n.textContent.trim()),
+      input: document.querySelector('#tagEditInput').value,
+      confirmDisabled: document.querySelector('#tagEditConfirm').disabled
+    }))()`;
+
+    await openComposer(cdp);
+    await cdp.evaluate(js.fill('#noteTitle', '改标签测试'));
+    await cdp.evaluate(js.typeInEditor('用于验证点击胶囊改标签'));
+    await addTag(cdp, '归档/项目/待办');
+    await saveAndWait(cdp, '改标签测试');
+    await sleep(300);
+
+    await cdp.evaluate(clickPaperChip('归档/项目/待办'));
+    await sleep(250);
+    const panelState = await cdp.evaluate(tagPanelState);
+    check(
+      '点击标签胶囊打开改标签面板（不再触发搜索）',
+      panelState.open &&
+        !panelState.search &&
+        panelState.chips.includes('#归档/项目/待办') &&
+        panelState.input === '归档/项目/待办',
+      JSON.stringify(panelState)
+    );
+    check('未改动时「确定」置灰（空操作）', panelState.confirmDisabled === true, String(panelState.confirmDisabled));
+
+    await cdp.evaluate(js.fill('#tagEditInput', '归档'));
+    await sleep(180);
+    await cdp.evaluate(js.press('#tagEditInput', 'Escape'));
+    await sleep(150);
+    const escOnce = await cdp.evaluate(
+      `(() => ({ menu: !document.querySelector('#tagEditMenu').hidden, panel: !document.querySelector('#tagEditOverlay').hidden }))()`
+    );
+    check('面板内 Esc 先收起补全浮层', !escOnce.menu && escOnce.panel, JSON.stringify(escOnce));
+    await cdp.evaluate(js.key('Escape'));
+    await sleep(250);
+    const escTwice = await cdp.evaluate(
+      `(() => ({ panel: !document.querySelector('#tagEditOverlay').hidden, docs: document.querySelector('#docsView').classList.contains('show') }))()`
+    );
+    check('Esc 关闭面板且仍停留在文档页', !escTwice.panel && escTwice.docs, JSON.stringify(escTwice));
+
+    await cdp.evaluate(clickPaperChip('归档/项目/待办'));
+    await sleep(220);
+    await cdp.evaluate(js.fill('#tagEditInput', '归档/项目/待办/周'));
+    await sleep(220);
+    const invalidMenu = await cdp.evaluate(`(() => ({
+      text: document.querySelector('#tagEditMenu').textContent.trim(),
+      items: document.querySelectorAll('#tagEditMenu .tag-menu-item').length
+    }))()`);
+    check(
+      '面板内第四级路径被拦截且无新建项',
+      invalidMenu.text.includes('最多支持三级标签') && invalidMenu.items === 0,
+      invalidMenu.text
+    );
+    await cdp.evaluate(js.press('#tagEditInput', 'Enter'));
+    await sleep(200);
+    const chipAfterInvalid = await cdp.evaluate(
+      `document.querySelector('#tagEditChips .chip-text').textContent.trim()`
+    );
+    check('非法路径回车不改变 chip', chipAfterInvalid === '#归档/项目/待办', chipAfterInvalid);
+
+    await cdp.evaluate(js.click('#tagEditCancel'));
+    await sleep(200);
+    const afterCancel = await cdp.evaluate(`(() => ({
+      panel: !document.querySelector('#tagEditOverlay').hidden,
+      chips: [...document.querySelectorAll('#paperTags button')].map((n) => n.textContent.trim())
+    }))()`);
+    const cancelDb = readDb();
+    const cancelNote = cancelDb.notes.find((n) => n.title === '改标签测试');
+    check(
+      '取消不改动标签与数据',
+      !afterCancel.panel &&
+        afterCancel.chips.includes('#归档/项目/待办') &&
+        Boolean(cancelNote) &&
+        cancelNote.tagIds.length === 1 &&
+        tagPathOf(cancelDb, cancelNote.tagIds[0]) === '归档/项目/待办',
+      JSON.stringify(afterCancel.chips)
+    );
+
+    await cdp.evaluate(clickPaperChip('归档/项目/待办'));
+    await sleep(220);
+    await cdp.evaluate(js.fill('#tagEditInput', '归档/项目/排期'));
+    await sleep(220);
+    const picked = await cdp.evaluate(`(() => {
+      const item = [...document.querySelectorAll('#tagEditMenu .tag-menu-item')].find(
+        (n) => n.querySelector('.tag-menu-name').textContent.trim() === '归档/项目/排期'
+      );
+      if (!item) return false;
+      item.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      return true;
+    })()`);
+    const chipAfterPick = await cdp.evaluate(
+      `document.querySelector('#tagEditChips .chip-text').textContent.trim()`
+    );
+    check('补全项可选中并替换 chip', picked && chipAfterPick === '#归档/项目/排期', chipAfterPick);
+
+    const crumbsBeforeMove = await cdp.evaluate(js.crumbs);
+    await cdp.evaluate(js.click('#tagEditConfirm'));
+    const moveToast = await waitToast(cdp, '已改到');
+    await sleep(700);
+    const afterMove = await cdp.evaluate(`(() => ({
+      crumbs: document.querySelector('#crumbs').textContent.trim(),
+      panel: !document.querySelector('#tagEditOverlay').hidden,
+      chips: [...document.querySelectorAll('#paperTags button')].map((n) => n.textContent.trim()),
+      l3: [...document.querySelectorAll('#l3List .l3')].map((b) => ({
+        name: b.querySelector('.l3-name').textContent.trim(),
+        count: Number(b.querySelector('small').textContent.trim())
+      })),
+      empty: !document.querySelector('#paperEmpty').hidden,
+      title: document.querySelector('#paperTitle').textContent.trim()
+    }))()`);
+    check(
+      '改标签后左列归属与计数立即刷新',
+      afterMove.l3.some((r) => r.name === '排期' && r.count === 3) &&
+        afterMove.l3.some((r) => r.name === '待办' && r.count === 0),
+      JSON.stringify(afterMove.l3)
+    );
+    check(
+      '改到同一分页签不跳转、面包屑不变',
+      !afterMove.panel && afterMove.crumbs === crumbsBeforeMove,
+      `${crumbsBeforeMove} → ${afterMove.crumbs}`
+    );
+    check(
+      '记录改走后不残留旧正文',
+      afterMove.empty && afterMove.title === '',
+      `empty=${afterMove.empty}, title=${afterMove.title}`
+    );
+    check(
+      '同分页签移动的成功提示不带「已移出」',
+      moveToast.includes('已改到 #归档/项目/排期') && !moveToast.includes('已移出'),
+      moveToast
+    );
+
+    await cdp.evaluate(js.clickL3('排期'));
+    await sleep(200);
+    await cdp.evaluate(js.clickNoteRow('改标签测试'));
+    await sleep(200);
+    const crumbsBeforeCross = await cdp.evaluate(js.crumbs);
+    await cdp.evaluate(clickPaperChip('归档/项目/排期'));
+    await sleep(220);
+    await cdp.evaluate(js.fill('#tagEditInput', '归档/杂项/临时'));
+    await sleep(220);
+    const newItemText = await cdp.evaluate(`(() => {
+      const item = document.querySelector('#tagEditMenu .tag-menu-item.is-new');
+      if (!item) return '';
+      const text = item.textContent.trim();
+      item.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      return text;
+    })()`);
+    check(
+      '面板内可现场新建标签（浮层出现新建项）',
+      newItemText.includes('新建') && newItemText.includes('归档/杂项/临时'),
+      newItemText
+    );
+    await cdp.evaluate(js.click('#tagEditConfirm'));
+    const crossToast = await waitToast(cdp, '已移出');
+    await sleep(800);
+    const afterCross = await cdp.evaluate(`(() => ({
+      crumbs: document.querySelector('#crumbs').textContent.trim(),
+      rows: [...document.querySelectorAll('#l3List .l3-note')].map((b) => b.textContent.trim()),
+      l3: [...document.querySelectorAll('#l3List .l3')].map((b) => ({
+        name: b.querySelector('.l3-name').textContent.trim(),
+        count: Number(b.querySelector('small').textContent.trim())
+      }))
+    }))()`);
+    check(
+      '跨分页签改标签不跳转并提示已移出',
+      afterCross.crumbs === crumbsBeforeCross &&
+        crossToast.includes('已移出当前视图') &&
+        crossToast.includes('（新建标签）'),
+      `${crossToast} / ${crumbsBeforeCross} → ${afterCross.crumbs}`
+    );
+    check(
+      '跨分页签后当前列表不再包含该条',
+      !afterCross.rows.includes('改标签测试') &&
+        afterCross.l3.some((r) => r.name === '排期' && r.count === 2),
+      JSON.stringify(afterCross.l3)
+    );
+    const crossDb = readDb();
+    const movedNote = crossDb.notes.find((n) => n.title === '改标签测试');
+    check(
+      '改标签已落库（新建层级按路径创建）',
+      Boolean(movedNote) &&
+        movedNote.tagIds.length === 1 &&
+        tagPathOf(crossDb, movedNote.tagIds[0]) === '归档/杂项/临时',
+      JSON.stringify(movedNote?.tagIds)
+    );
+
+    // 清理：删掉这条测试记录，恢复后续重启校验的数据口径
+    await cdp.evaluate(js.click('#backFront'));
+    await waitFor(cdp, js.frontVisible, '返回文件夹正面', 6000);
+    await cdp.evaluate(js.clickTab('杂项'));
+    await waitFor(cdp, js.docsVisible, '打开归档/杂项', 6000);
+    await sleep(300);
+    await cdp.evaluate(js.clickL3('临时'));
+    await sleep(200);
+    await cdp.evaluate(js.clickNoteRow('改标签测试'));
+    await sleep(200);
+    const cleanupClick = cdp
+      .send('Runtime.evaluate', { expression: js.click('#docsDelete'), returnByValue: true })
+      .catch(() => null);
+    await cdp.waitForEvent('Page.javascriptDialogOpening');
+    await cdp.send('Page.handleJavaScriptDialog', { accept: true });
+    await cleanupClick;
+    await sleep(800);
+    check('清理测试记录后记录数回到 6', readDb().notes.length === 6, `${readDb().notes.length} 条`);
+
     return { notesBeforeRestart: readDb().notes.map((n) => n.title).sort() };
   } finally {
     cdp?.close();

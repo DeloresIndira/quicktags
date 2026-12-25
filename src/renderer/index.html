@@ -248,6 +248,30 @@
     </div>
   </div>
 
+  <!-- 点击标签胶囊：就地修改这一条标签 -->
+  <div class="overlay" id="tagEditOverlay" hidden>
+    <section class="sheet sheet--sm" role="dialog" aria-modal="true" aria-labelledby="tagEditTitle">
+      <header class="sheet-head">
+        <h2 id="tagEditTitle">修改标签</h2>
+        <button id="tagEditClose" class="icon-btn" type="button" aria-label="关闭">×</button>
+      </header>
+      <p id="tagEditHint" class="sheet-tip"></p>
+
+      <div class="tag-area">
+        <ul id="tagEditChips" class="chips" aria-label="当前标签"></ul>
+        <div class="tag-input-wrap">
+          <input id="tagEditInput" class="tag-input" type="text" placeholder="输入新的标签路径，可用 / 分层" maxlength="80" autocomplete="off" aria-autocomplete="list" aria-controls="tagEditMenu" />
+          <div id="tagEditMenu" class="tag-menu" role="listbox" hidden></div>
+        </div>
+      </div>
+
+      <footer class="sheet-actions">
+        <button id="tagEditCancel" class="ghost-btn" type="button">取消</button>
+        <button id="tagEditConfirm" class="primary" type="button">确定</button>
+      </footer>
+    </section>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="vendor/marked.min.js"></script>
   <script src="vendor/turndown.js"></script>

@@ -90,6 +90,15 @@ const els = {
   tagMergeSearch: document.getElementById('tagMergeSearch'),
   tagMergeList: document.getElementById('tagMergeList'),
 
+  tagEditOverlay: document.getElementById('tagEditOverlay'),
+  tagEditHint: document.getElementById('tagEditHint'),
+  tagEditChips: document.getElementById('tagEditChips'),
+  tagEditInput: document.getElementById('tagEditInput'),
+  tagEditMenu: document.getElementById('tagEditMenu'),
+  tagEditClose: document.getElementById('tagEditClose'),
+  tagEditCancel: document.getElementById('tagEditCancel'),
+  tagEditConfirm: document.getElementById('tagEditConfirm'),
+
   toast: document.getElementById('toast'),
 };
 
@@ -215,8 +224,6 @@ const state = {
   suggestions: [],
   composerBaseline: '',
 
-  menuItems: [],
-  menuIndex: -1,
   suggestTimer: null,
   suggestSeq: 0,
 
@@ -225,6 +232,7 @@ const state = {
   searchTimer: null,
 
   tagDialog: { mode: 'rename', tagId: null, mergeTargetId: null },
+  tagEdit: { noteId: null, oldPath: '', path: '', busy: false },
   savedRange: null,
   exportBusy: false,
   toastTimer: null,
@@ -969,8 +977,9 @@ function renderDocs() {
     for (const path of note.tags) {
       const chip = el('button', '', `#${path}`);
       chip.type = 'button';
-      chip.title = '按这个标签搜索';
-      chip.addEventListener('click', () => openSearch(path));
+      chip.title = '修改这条记录的标签';
+      chip.setAttribute('aria-label', `修改标签 ${path}`);
+      chip.addEventListener('click', () => openTagEdit(note, path));
       els.paperTags.append(chip);
     }
     els.paper.innerHTML = renderMarkdown(note.content);
@@ -1097,7 +1106,7 @@ function resetComposer() {
   hideLinkPopover();
   renderDraftTags();
   renderSuggestions();
-  hideTagMenu();
+  composerPicker?.hide();
 }
 
 function composerDirty() {
@@ -1308,15 +1317,124 @@ async function deleteCurrentNote() {
   }
 }
 
+/* ---------- 点击标签胶囊：就地改这一条标签 ---------- */
+
+function openTagEdit(note, oldPath) {
+  if (!note || !oldPath) return;
+  state.tagEdit = { noteId: note.id, oldPath, path: oldPath, busy: false };
+  els.tagEditInput.value = oldPath;
+  els.tagEditOverlay.hidden = false;
+  renderTagEdit();
+  els.tagEditInput.focus();
+  els.tagEditInput.select();
+  // 预填的就是当前值，先不弹补全浮层，等用户输入时再出现
+  tagEditPicker?.hide();
+}
+
+function renderTagEdit() {
+  const t = state.tagEdit;
+  if (els.tagEditOverlay.hidden) return;
+  const note = state.tabNotes.find((item) => item.id === t.noteId);
+  const others = (note?.tags || []).filter((path) => !sameTag(path, t.oldPath));
+  els.tagEditHint.textContent = others.length
+    ? `只改这一条标签，其他标签将保留：${others.map((path) => `#${path}`).join(' ')}`
+    : '只改这一条标签，点「确定」立即生效。';
+
+  els.tagEditChips.textContent = '';
+  if (t.path) {
+    const li = el('li', 'chip');
+    li.append(el('span', 'chip-text', `#${t.path}`));
+    els.tagEditChips.append(li);
+  }
+
+  els.tagEditConfirm.disabled = t.busy || !t.path || sameTag(t.path, t.oldPath);
+  els.tagEditCancel.disabled = t.busy;
+}
+
+// 选中 / 新建某个路径后替换唯一一条 chip（不追加、不删除）
+function setTagEditPath(raw) {
+  const name = normalizeTag(raw);
+  if (!name) return;
+  const error = tagPathError(name);
+  if (error) {
+    toast(error, true);
+    return;
+  }
+  const existing = state.tags.find((tag) => sameTag(tag.path, name));
+  state.tagEdit.path = existing ? existing.path : name;
+  renderTagEdit();
+}
+
+function closeTagEdit() {
+  if (els.tagEditOverlay.hidden) return;
+  els.tagEditOverlay.hidden = true;
+  els.tagEditInput.value = '';
+  tagEditPicker?.hide();
+  state.tagEdit = { noteId: null, oldPath: '', path: '', busy: false };
+}
+
+// 新路径是否仍落在该分页签的可浏览子树内
+function pathStaysInTab(path, tab) {
+  if (!tab || !path) return false;
+  if (tab.kind === 'tag') {
+    const lower = path.toLowerCase();
+    return sameTag(path, tab.path) || lower.startsWith(`${tab.path.toLowerCase()}/`);
+  }
+  if (tab.kind === 'direct') return sameTag(path, tab.path);
+  return false;
+}
+
+async function commitTagEdit() {
+  const t = state.tagEdit;
+  const note = state.tabNotes.find((item) => item.id === t.noteId);
+  if (!note || !t.path || t.busy || sameTag(t.path, t.oldPath)) return;
+
+  const oldPath = t.oldPath;
+  const newPath = t.path;
+  const next = note.tags.filter((path) => !sameTag(path, oldPath));
+  if (!next.some((path) => sameTag(path, newPath))) next.push(newPath);
+
+  const existed = state.tags.some((tag) => sameTag(tag.path, newPath));
+  const stays = pathStaysInTab(newPath, currentTab());
+  const scrollTop = els.l3List.scrollTop;
+
+  t.busy = true;
+  renderTagEdit();
+  try {
+    await window.api.updateNote(note.id, {
+      title: note.title,
+      content: note.content,
+      tags: next,
+    });
+  } catch {
+    t.busy = false;
+    renderTagEdit();
+    toast('修改标签失败，请重试', true);
+    return;
+  }
+
+  closeTagEdit();
+  let message = `已改到 #${newPath}`;
+  if (!existed) message += '（新建标签）';
+  if (!stays) message += '，已移出当前视图';
+  toast(message);
+
+  try {
+    // 不跳转：沿用当前文件夹 / 分页签，仅重载当前视图并刷新计数
+    await refreshData();
+    syncTabRefs();
+    await openDocs(state.tabIndex, { instant: true });
+    els.l3List.scrollTop = scrollTop;
+  } catch (err) {
+    toast(err?.message || '读取记录失败', true);
+  }
+}
+
 /* ---------- 搜索 ---------- */
 
-function openSearch(presetPath = null) {
+function openSearch() {
   state.search.keyword = '';
   state.search.tagIds.clear();
-  if (presetPath) {
-    const tag = state.tagByPath.get(presetPath);
-    if (tag) state.search.tagIds.add(tag.id);
-  }
   els.searchInput.value = '';
   renderSearchTags();
   els.searchOverlay.hidden = false;
@@ -1626,72 +1744,115 @@ async function refreshView() {
   await openDocs(state.tabIndex, { instant: true });
 }
 
-/* ---------- 标签自动补全 ---------- */
+/* ---------- 标签路径补全（录入面板 / 改标签面板共用） ---------- */
 
-function hideTagMenu() {
-  els.tagMenu.hidden = true;
-  els.tagMenu.textContent = '';
-  state.menuItems = [];
-  state.menuIndex = -1;
-}
+// 补全逻辑收进 picker：浮层渲染、上下键、回车提交、Esc 收起、失焦收起都由它负责。
+// onPick(name) 由调用方决定"追加到已选标签"还是"替换唯一一条"，补全本身不关心。
+function createTagPicker({ input, menu, getExcluded, onPick, onBackspaceEmpty = null, stopEscape = false }) {
+  const picker = { input, menu, items: [], index: -1 };
 
-function showTagMenu(query) {
-  const q = normalizeTag(query);
-  const lower = q.toLowerCase();
-  const chosen = new Set(state.draftTags.map((tag) => tag.toLowerCase()));
-
-  const matches = state.tags
-    .filter((tag) => !chosen.has(tag.path.toLowerCase()))
-    .filter((tag) => (lower ? tag.path.toLowerCase().includes(lower) : true))
-    .slice(0, 6);
-
-  const exact = state.tags.find((tag) => sameTag(tag.path, q));
-  const items = matches.map((tag) => ({ type: 'existing', name: tag.path, count: tag.totalCount }));
-  if (q && !exact && !chosen.has(lower) && !tagPathError(q)) {
-    items.push({ type: 'new', name: q, count: 0 });
+  function hide() {
+    menu.hidden = true;
+    menu.textContent = '';
+    picker.items = [];
+    picker.index = -1;
   }
 
-  state.menuItems = items;
-  state.menuIndex = items.length ? 0 : -1;
-  els.tagMenu.textContent = '';
-
-  if (!items.length) {
-    els.tagMenu.append(el('div', 'tag-menu-empty', tagPathError(normalizeTag(query)) || '输入新标签后按回车创建'));
-  } else {
-    items.forEach((item, index) => {
-      const btn = el('button', `tag-menu-item${item.type === 'new' ? ' is-new' : ''}`);
-      btn.type = 'button';
-      btn.setAttribute('role', 'option');
-      btn.append(el('span', 'tag-menu-name', item.type === 'new' ? `新建「${item.name}」` : item.name));
-      if (item.type === 'existing') btn.append(el('span', 'tag-menu-count', String(item.count)));
-      btn.addEventListener('mouseenter', () => setMenuIndex(index));
-      btn.addEventListener('mousedown', (event) => {
-        event.preventDefault();
-        commitMenuItem(index);
-      });
-      els.tagMenu.append(btn);
+  function setIndex(index) {
+    picker.index = index;
+    [...menu.querySelectorAll('.tag-menu-item')].forEach((node, i) => {
+      node.classList.toggle('is-active', i === index);
     });
-    setMenuIndex(0);
   }
 
-  els.tagMenu.hidden = false;
+  function commit(index) {
+    const item = picker.items[index];
+    if (!item) return;
+    onPick(item.name);
+    input.value = '';
+    hide();
+    input.focus();
+  }
+
+  function show(query) {
+    const q = normalizeTag(query);
+    const lower = q.toLowerCase();
+    const chosen = new Set((getExcluded() || []).map((tag) => String(tag).toLowerCase()));
+
+    const matches = state.tags
+      .filter((tag) => !chosen.has(tag.path.toLowerCase()))
+      .filter((tag) => (lower ? tag.path.toLowerCase().includes(lower) : true))
+      .slice(0, 6);
+
+    const exact = state.tags.find((tag) => sameTag(tag.path, q));
+    const items = matches.map((tag) => ({ type: 'existing', name: tag.path, count: tag.totalCount }));
+    if (q && !exact && !chosen.has(lower) && !tagPathError(q)) {
+      items.push({ type: 'new', name: q, count: 0 });
+    }
+
+    picker.items = items;
+    picker.index = items.length ? 0 : -1;
+    menu.textContent = '';
+
+    if (!items.length) {
+      menu.append(el('div', 'tag-menu-empty', tagPathError(normalizeTag(query)) || '输入新标签后按回车创建'));
+    } else {
+      items.forEach((item, index) => {
+        const btn = el('button', `tag-menu-item${item.type === 'new' ? ' is-new' : ''}`);
+        btn.type = 'button';
+        btn.setAttribute('role', 'option');
+        btn.append(el('span', 'tag-menu-name', item.type === 'new' ? `新建「${item.name}」` : item.name));
+        if (item.type === 'existing') btn.append(el('span', 'tag-menu-count', String(item.count)));
+        btn.addEventListener('mouseenter', () => setIndex(index));
+        btn.addEventListener('mousedown', (event) => {
+          event.preventDefault();
+          commit(index);
+        });
+        menu.append(btn);
+      });
+      setIndex(0);
+    }
+
+    menu.hidden = false;
+  }
+
+  function bind() {
+    input.addEventListener('input', () => show(input.value));
+    input.addEventListener('focus', () => show(input.value));
+    input.addEventListener('blur', () => setTimeout(hide, 120));
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown' && !menu.hidden) {
+        event.preventDefault();
+        if (!picker.items.length) return;
+        setIndex((picker.index + 1) % picker.items.length);
+      } else if (event.key === 'ArrowUp' && !menu.hidden) {
+        event.preventDefault();
+        if (!picker.items.length) return;
+        setIndex((picker.index - 1 + picker.items.length) % picker.items.length);
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        if (!menu.hidden && picker.index >= 0) commit(picker.index);
+        else if (input.value.trim()) {
+          onPick(input.value);
+          input.value = '';
+          hide();
+        }
+      } else if (event.key === 'Escape') {
+        const wasOpen = !menu.hidden;
+        hide();
+        // 改标签面板里 Esc 只收浮层，不让它继续冒泡去关面板
+        if (wasOpen && stopEscape) event.stopPropagation();
+      } else if (event.key === 'Backspace' && !input.value && onBackspaceEmpty) {
+        onBackspaceEmpty();
+      }
+    });
+  }
+
+  return { show, hide, bind, contains: (node) => input.parentElement.contains(node) };
 }
 
-function setMenuIndex(index) {
-  state.menuIndex = index;
-  [...els.tagMenu.querySelectorAll('.tag-menu-item')].forEach((node, i) => {
-    node.classList.toggle('is-active', i === index);
-  });
-}
-
-function commitMenuItem(index) {
-  const item = state.menuItems[index];
-  if (!item) return;
-  addDraftTag(item.name);
-  els.tagInput.value = '';
-  hideTagMenu();
-  els.tagInput.focus();
-}
+let composerPicker = null;
+let tagEditPicker = null;
 
 /* ---------- 编辑器工具栏 ---------- */
 
@@ -1925,6 +2086,10 @@ function closeTopOverlay() {
     closeComposer();
     return true;
   }
+  if (!els.tagEditOverlay.hidden) {
+    closeTagEdit();
+    return true;
+  }
   if (!els.tagDialogOverlay.hidden) {
     closeTagDialog();
     return true;
@@ -2071,31 +2236,30 @@ function bindEvents() {
     if (els.noteEditor.contains(document.getSelection()?.anchorNode || null)) updateToolbarState();
   });
 
-  els.tagInput.addEventListener('input', () => showTagMenu(els.tagInput.value));
-  els.tagInput.addEventListener('focus', () => showTagMenu(els.tagInput.value));
-  els.tagInput.addEventListener('blur', () => setTimeout(hideTagMenu, 120));
-  els.tagInput.addEventListener('keydown', (event) => {
-    if (event.key === 'ArrowDown' && !els.tagMenu.hidden) {
-      event.preventDefault();
-      if (!state.menuItems.length) return;
-      setMenuIndex((state.menuIndex + 1) % state.menuItems.length);
-    } else if (event.key === 'ArrowUp' && !els.tagMenu.hidden) {
-      event.preventDefault();
-      if (!state.menuItems.length) return;
-      setMenuIndex((state.menuIndex - 1 + state.menuItems.length) % state.menuItems.length);
-    } else if (event.key === 'Enter') {
-      event.preventDefault();
-      if (!els.tagMenu.hidden && state.menuIndex >= 0) commitMenuItem(state.menuIndex);
-      else if (els.tagInput.value.trim()) {
-        addDraftTag(els.tagInput.value);
-        els.tagInput.value = '';
-        hideTagMenu();
-      }
-    } else if (event.key === 'Escape') {
-      hideTagMenu();
-    } else if (event.key === 'Backspace' && !els.tagInput.value && state.draftTags.length) {
-      removeDraftTag(state.draftTags[state.draftTags.length - 1]);
-    }
+  // 标签补全：录入面板「追加」，改标签面板「替换唯一一条」
+  composerPicker = createTagPicker({
+    input: els.tagInput,
+    menu: els.tagMenu,
+    getExcluded: () => state.draftTags,
+    onPick: addDraftTag,
+    onBackspaceEmpty: () => removeDraftTag(state.draftTags[state.draftTags.length - 1]),
+  });
+  composerPicker.bind();
+  tagEditPicker = createTagPicker({
+    input: els.tagEditInput,
+    menu: els.tagEditMenu,
+    getExcluded: () => [state.tagEdit.path],
+    onPick: setTagEditPath,
+    stopEscape: true,
+  });
+  tagEditPicker.bind();
+
+  // 改标签面板
+  els.tagEditClose.addEventListener('click', closeTagEdit);
+  els.tagEditCancel.addEventListener('click', closeTagEdit);
+  els.tagEditConfirm.addEventListener('click', commitTagEdit);
+  els.tagEditOverlay.addEventListener('click', (event) => {
+    if (event.target === els.tagEditOverlay) closeTagEdit();
   });
 
   // 搜索
@@ -2134,7 +2298,9 @@ function bindEvents() {
   // 点空白处收起浮层
   document.addEventListener('click', (event) => {
     if (!els.exportMenu.contains(event.target) && !els.dockExport.contains(event.target)) closeExportMenu();
-    if (!els.tagInput.parentElement.contains(event.target)) hideTagMenu();
+    for (const picker of [composerPicker, tagEditPicker]) {
+      if (picker && !picker.contains(event.target)) picker.hide();
+    }
     if (!els.editorToolbar.contains(event.target)) hideLinkPopover();
   });
 

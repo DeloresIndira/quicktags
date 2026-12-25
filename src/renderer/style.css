@@ -1423,7 +1423,11 @@ input, select { font: inherit; }
   color: var(--ink2);
 }
 
-.tag-line button:hover { background: var(--accent-soft); color: var(--accent-deep); }
+.tag-line button:hover {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
 
 .toast {
   position: fixed;
