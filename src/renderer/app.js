@@ -229,6 +229,9 @@ const state = {
   exportBusy: false,
   toastTimer: null,
   suppressClick: false,
+  dragNote: null,
+  dropEl: null,
+  moveBusy: false,
 };
 
 /* ---------- 通用工具 ---------- */
@@ -675,14 +678,28 @@ function buildGroups() {
 
   if (tab.kind === 'untagged') {
     state.groups = [
-      { kind: 'untagged', id: null, name: '未归档', count: state.tabNotes.length, notes: state.tabNotes.slice() },
+      {
+        kind: 'untagged',
+        id: null,
+        name: '未归档',
+        path: '',
+        count: state.tabNotes.length,
+        notes: state.tabNotes.slice(),
+      },
     ];
     return;
   }
 
   if (tab.kind === 'direct') {
     state.groups = [
-      { kind: 'direct', id: tab.id ?? null, name: '直接归档', count: state.tabNotes.length, notes: state.tabNotes.slice() },
+      {
+        kind: 'direct',
+        id: tab.id ?? null,
+        name: '直接归档',
+        path: tab.path,
+        count: state.tabNotes.length,
+        notes: state.tabNotes.slice(),
+      },
     ];
     return;
   }
@@ -692,11 +709,12 @@ function buildGroups() {
     kind: 'tag',
     id: tag.id,
     name: tag.name,
+    path: tag.path,
     count: 0,
     notes: [],
   }));
   const byId = new Map(groups.map((group) => [group.id, group]));
-  const direct = { kind: 'direct', id: tab.id, name: '直接归档', count: 0, notes: [] };
+  const direct = { kind: 'direct', id: tab.id, name: '直接归档', path: tab.path, count: 0, notes: [] };
 
   for (const note of state.tabNotes) {
     for (const path of note.tags) {
@@ -727,6 +745,112 @@ function setGroup(index, noteId) {
   const group = state.groups[state.groupIndex];
   state.groupKey = groupKeyOf(group);
   state.noteId = noteId !== undefined ? noteId : group.notes[0]?.id ?? null;
+}
+
+/* ---------- 条目拖动：改挂三级标签 ---------- */
+
+function setDropTarget(node) {
+  if (state.dropEl === node) return;
+  if (state.dropEl) state.dropEl.classList.remove('is-drop-target');
+  state.dropEl = node || null;
+  if (state.dropEl) state.dropEl.classList.add('is-drop-target');
+}
+
+function clearDropHighlight() {
+  setDropTarget(null);
+}
+
+// 计算移动后的标签路径数组；无需变更时返回 null（空操作）
+function nextTagsForMove(note, sourcePath, targetGroup) {
+  const tab = currentTab();
+  const lower = (s) => String(s || '').toLowerCase();
+  const same = (a, b) => lower(a) === lower(b);
+
+  if (!tab || !targetGroup || !targetGroup.path) return null;
+  const rest = note.tags.filter((path) => !same(path, sourcePath));
+  if (rest.length === note.tags.length) return null; // 源路径不在这条记录上：不动
+
+  const next = rest.slice();
+  if (targetGroup.kind === 'direct') {
+    // 只有本二级下已无更深的标签时，才补二级路径，记录才会落回「直接归档」
+    const deeper = next.some((path) => path.startsWith(`${tab.path}/`));
+    if (!deeper && !next.some((path) => same(path, tab.path))) next.push(tab.path);
+  } else if (!next.some((path) => same(path, targetGroup.path))) {
+    next.push(targetGroup.path);
+  }
+
+  const key = (list) => list.map(lower).sort().join('\u0000');
+  return key(next) === key(note.tags) ? null : next;
+}
+
+function canDropOnGroup(group) {
+  const drag = state.dragNote;
+  if (!drag || state.moveBusy) return false;
+  if (!group || group.kind === 'untagged') return false;
+  if (groupKeyOf(group) === drag.sourceKey) return false;
+  const note = state.tabNotes.find((item) => item.id === drag.noteId);
+  if (!note) return false;
+  return Boolean(nextTagsForMove(note, drag.sourcePath, group));
+}
+
+async function moveNoteToGroup(note, sourceGroup, targetGroup) {
+  if (state.moveBusy || !note || !sourceGroup || !targetGroup) return;
+  const tab = currentTab();
+  const next = nextTagsForMove(note, sourceGroup.path, targetGroup);
+  if (!tab || !next) return;
+
+  const wasSelected = state.noteId === note.id;
+  const scrollTop = els.l3List.scrollTop;
+  const tabKind = tab.kind;
+  const tabId = tab.id ?? null;
+  const row = els.l3List.querySelector(`.l3-note[data-note-id="${note.id}"]`);
+
+  state.moveBusy = true;
+  state.dragNote = null;
+  state.suppressClick = true;
+  setTimeout(() => {
+    state.suppressClick = false;
+  }, 260);
+  clearDropHighlight();
+  row?.classList.remove('is-dragging');
+  row?.classList.add('is-busy');
+  row?.setAttribute('aria-busy', 'true');
+
+  try {
+    await window.api.updateNote(note.id, {
+      title: note.title,
+      content: note.content,
+      tags: next,
+    });
+  } catch {
+    // 落库失败：不做任何乐观改动，条目仍在原位
+    row?.classList.remove('is-busy');
+    row?.removeAttribute('aria-busy');
+    toast('移动失败，请重试', true);
+    state.moveBusy = false;
+    return;
+  }
+
+  try {
+    await refreshData();
+    const folder = currentFolder();
+    let tabIndex = state.tabIndex;
+    if (folder) {
+      const found = folder.tabs.findIndex((item) =>
+        tabKind === 'tag'
+          ? item.kind === 'tag' && item.id === tabId
+          : item.kind === tabKind && (item.id ?? null) === tabId
+      );
+      if (found >= 0) tabIndex = found;
+    }
+    if (wasSelected) state.groupKey = groupKeyOf(targetGroup);
+    await openDocs(tabIndex, { instant: true, noteId: wasSelected ? note.id : state.noteId });
+    els.l3List.scrollTop = scrollTop;
+  } catch (err) {
+    toast(err?.message || '读取记录失败', true);
+  } finally {
+    state.moveBusy = false;
+  }
 }
 
 function renderDocs() {
@@ -760,6 +884,30 @@ function renderDocs() {
       setGroup(index);
       renderDocs();
     });
+
+    // 放置目标：三级标签行与「直接归档」行（「未归档」不是标签，不接受放置）
+    if (item.kind !== 'untagged') {
+      btn.addEventListener('dragover', (event) => {
+        if (!canDropOnGroup(item)) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+        setDropTarget(btn);
+      });
+      btn.addEventListener('dragleave', (event) => {
+        if (event.relatedTarget && btn.contains(event.relatedTarget)) return;
+        if (state.dropEl === btn) clearDropHighlight();
+      });
+      btn.addEventListener('drop', (event) => {
+        if (!canDropOnGroup(item)) return;
+        event.preventDefault();
+        const drag = state.dragNote;
+        if (!drag) return;
+        const sourceGroup = state.groups.find((group) => groupKeyOf(group) === drag.sourceKey) || null;
+        const dragged = state.tabNotes.find((note) => note.id === drag.noteId);
+        if (!sourceGroup || !dragged) return;
+        moveNoteToGroup(dragged, sourceGroup, item);
+      });
+    }
     li.append(btn);
 
     if (index === state.groupIndex) {
@@ -768,12 +916,34 @@ function renderDocs() {
         const row = el('li');
         const noteBtn = el('button', `l3-note${note.id === state.noteId ? ' active' : ''}`);
         noteBtn.type = 'button';
+        noteBtn.draggable = true;
         noteBtn.dataset.noteId = String(note.id);
         noteBtn.title = note.title || excerpt(note.content, 60);
         noteBtn.append(el('span', 'l3-note-title', note.title || excerpt(note.content, 22)));
         noteBtn.addEventListener('click', () => {
           state.noteId = note.id;
           renderDocs();
+        });
+        noteBtn.addEventListener('dragstart', (event) => {
+          if (state.moveBusy) {
+            event.preventDefault();
+            return;
+          }
+          state.dragNote = {
+            noteId: note.id,
+            sourceKey: groupKeyOf(item),
+            sourcePath: item.path,
+          };
+          if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', String(note.id));
+          }
+          noteBtn.classList.add('is-dragging');
+        });
+        noteBtn.addEventListener('dragend', () => {
+          noteBtn.classList.remove('is-dragging');
+          state.dragNote = null;
+          clearDropHighlight();
         });
         row.append(noteBtn);
         notes.append(row);
